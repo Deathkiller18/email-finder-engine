@@ -1,0 +1,910 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>In-House Email Discovery &amp; Verification Engine</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #131a2e;
+      --panel-2: #19233d;
+      --border: #263458;
+      --text: #e7ecf7;
+      --muted: #93a3c7;
+      --accent: #3b82f6;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --purple: #8b5cf6;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    header .sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    nav {
+      display: flex;
+      gap: 8px;
+    }
+
+    .tab-btn {
+      background: var(--panel-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    .tab-btn.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    main {
+      max-width: 1320px;
+      margin: 20px auto;
+      padding: 0 20px 40px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 980px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 15px;
+    }
+
+    label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 4px;
+      margin-top: 10px;
+    }
+
+    input[type="text"],
+    select {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+    }
+
+    .row2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .checks {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 13px;
+    }
+
+    .checks label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    button.primary {
+      margin-top: 14px;
+      width: 100%;
+      padding: 10px 14px;
+      border: none;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 13px;
+    }
+
+    button.secondary {
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: wait;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .badge.verified {
+      background: rgba(16, 185, 129, 0.16);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+
+    .badge.extrapolated {
+      background: rgba(245, 158, 11, 0.16);
+      color: #fbbf24;
+      border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+
+    .badge.unavailable {
+      background: rgba(239, 68, 68, 0.16);
+      color: #f87171;
+      border: 1px solid rgba(239, 68, 68, 0.35);
+    }
+
+    .badge.business {
+      background: rgba(59, 130, 246, 0.16);
+      color: #60a5fa;
+      border: 1px solid rgba(59, 130, 246, 0.35);
+    }
+
+    .badge.personal {
+      background: rgba(139, 92, 246, 0.18);
+      color: #a78bfa;
+      border: 1px solid rgba(139, 92, 246, 0.35);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+
+    th,
+    td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 11px;
+      text-transform: uppercase;
+    }
+
+    pre {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 12px;
+      border-radius: 8px;
+      overflow: auto;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      max-height: 360px;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .kpi {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+
+    .kpi .k {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .kpi .v {
+      font-size: 14px;
+      font-weight: 700;
+      margin-top: 3px;
+      word-break: break-word;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .toolbar input,
+    .toolbar select {
+      width: auto;
+      min-width: 170px;
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <div>
+      <h1>In-House Email Discovery &amp; Verification Engine</h1>
+      <div class="sub">Zero Third-Party API Keys · DNS MX + Catch-All + SMTP RCPT + Pattern Inference + OSINT +
+        Work/Personal Classification</div>
+    </div>
+    <nav>
+      <button class="tab-btn active" data-tab="finder">Email Finder &amp; Verifier</button>
+      <button class="tab-btn" data-tab="people">People &amp; Reveal Table</button>
+      <button class="tab-btn" data-tab="jobs">Verify Jobs &amp; Patterns</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="tab-finder">
+      <div class="card"
+        style="padding:12px 16px;margin-bottom:14px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;">
+        <div style="font-size:12.5px;">
+          <strong>SMTP / Catch-All Network:</strong>
+          <span id="port25Badge" class="badge extrapolated">Checking Port 25...</span>
+          <span id="port25Hint" style="color:var(--muted);margin-left:6px;"></span>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <input type="text" id="smtpRelayUrl" placeholder="Optional Remote SMTP Worker URL (http://vps-ip:4310)"
+            style="width:310px;padding:6px 9px;font-size:12px;" />
+          <button type="button" class="secondary" id="checkPort25Btn">Re-check Port 25</button>
+        </div>
+      </div>
+      <div class="grid">
+        <div>
+          <form id="linkedin-form" class="card" style="border-color: var(--accent);">
+            <h2>1. Start Directly From LinkedIn Profile Link</h2>
+            <label>LinkedIn Profile URL</label>
+            <input type="text" id="liUrl" placeholder="https://www.linkedin.com/in/jaspreet-singh-12345" required />
+            <label>Company Domain or Company Name (optional — used if LinkedIn is authwalled)</label>
+            <input type="text" id="liCompanyOrDomain" placeholder="qcells.com or Qcells North America" />
+            <label>Optional: Paste LinkedIn Headline Text (fallback if LinkedIn blocks fetch)</label>
+            <textarea id="liProfileText" rows="2"
+              placeholder="Jaspreet Singh&#10;Director of Product at Qcells North America"
+              style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:12.5px;font-family:var(--sans);"></textarea>
+            <div class="checks">
+              <label><input type="checkbox" id="liEnableSmtp" checked /> Live DNS MX + Catch-All + SMTP Probe</label>
+              <label><input type="checkbox" id="liEnableWebsiteOsint" /> Crawl Company Website (/team, /about,
+                /contact)</label>
+              <label><input type="checkbox" id="liProspected" checked /> Reveal immediately</label>
+            </div>
+            <button type="submit" class="primary" id="li-btn">Extract LinkedIn &amp; Start Discovery</button>
+            <div
+              style="margin-top:10px;padding:9px 10px;border-radius:8px;background:var(--panel-2);border:1px solid var(--border);font-size:11.5px;color:var(--muted);">
+              <strong>1-Click Logged-in Chrome Helper (No Authwall!):</strong> LinkedIn server fetch ko authwall par
+              block karta hai — iske 2 fast tarike hain:<br>
+              1) <strong>Chrome Extension:</strong> <code>chrome://extensions</code> me Developer Mode ON karke
+              <code>d:\email-finder-engine\chrome-extension</code> load karein, aur kisi bhi LinkedIn profile par click
+              karein.<br>
+              2) <strong>Bookmarklet:</strong> Neeche wala button Chrome Bookmarks Bar me drag karein (yahan direct
+              click na karein) aur LinkedIn tab par click karein:
+              <div style="margin-top:6px;display:flex;gap:8px;align-items:center;">
+                <a id="bookmarkletLink" href="#"
+                  style="color:#60a5fa;font-weight:700;text-decoration:none;border:1px solid var(--border);padding:4px 8px;border-radius:6px;background:var(--bg);">Send
+                  LinkedIn Profile to Engine</a>
+                <button type="button" class="secondary" id="copyBookmarkletBtn">Copy Bookmarklet</button>
+              </div>
+            </div>
+          </form>
+
+          <form id="discover-form" class="card">
+            <h2>2. Manual Person + Domain Finder</h2>
+            <div class="row2">
+              <div>
+                <label>First Name</label>
+                <input type="text" id="firstName" placeholder="Jaspreet" required />
+              </div>
+              <div>
+                <label>Last Name</label>
+                <input type="text" id="lastName" placeholder="Singh" required />
+              </div>
+            </div>
+            <label>Company Domain or Website</label>
+            <input type="text" id="domain" placeholder="qcells.com" required />
+            <div class="row2">
+              <div>
+                <label>Company Name (optional)</label>
+                <input type="text" id="companyName" placeholder="Qcells North America" />
+              </div>
+              <div>
+                <label>Title (optional)</label>
+                <input type="text" id="title" placeholder="Director of Product" />
+              </div>
+            </div>
+            <label>GitHub Username (optional — finds work &amp; personal emails)</label>
+            <input type="text" id="githubUsername" placeholder="octocat" />
+            <div class="checks">
+              <label><input type="checkbox" id="enableSmtp" checked /> Live DNS MX + Catch-All + SMTP RCPT Probe</label>
+              <label><input type="checkbox" id="enableWebsiteOsint" /> Crawl Company Website (/team, /about,
+                /contact)</label>
+              <label><input type="checkbox" id="enableGitHubOsint" checked /> Check Public GitHub Commit Emails (if
+                username given)</label>
+              <label><input type="checkbox" id="prospectedForTeam" checked /> Reveal immediately (uncheck to save as Net
+                New masked)</label>
+            </div>
+            <button type="submit" class="primary" id="discover-btn">Run Waterfall Discovery</button>
+          </form>
+
+          <form id="verify-form" class="card">
+            <h2>3. Quick Single Email Verifier</h2>
+            <label>Email Address</label>
+            <input type="text" id="verifyEmailInput" placeholder="alex@stripe.com" required />
+            <button type="submit" class="primary" id="verify-btn">Verify Format, MX, Catch-All &amp; SMTP</button>
+          </form>
+        </div>
+
+        <div id="finder-results">
+          <div class="card">
+            <h2>Waterfall Result</h2>
+            <p style="color: var(--muted); font-size: 13px;">
+              Form submit karein — engine DNS MX check karega, company email pattern infer karega, permutations generate
+              karke catch-all &amp; SMTP <code>RCPT TO</code> probe chalayega (agar network par Port 25 blocked hai toh
+              honestly <code>extrapolated</code> status aur reason report karega).
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-people" class="hidden">
+      <div class="card">
+        <div class="toolbar">
+          <input type="text" id="peopleSearch" placeholder="Search name, company, email..." />
+          <select id="statusFilter">
+            <option value="">All Email Statuses</option>
+            <option value="verified">Verified</option>
+            <option value="extrapolated">Unverified / Extrapolated</option>
+            <option value="unavailable">Unavailable</option>
+          </select>
+          <select id="teamFilter">
+            <option value="">All (Net New + Saved)</option>
+            <option value="no">Net New (Masked)</option>
+            <option value="yes">Saved (Revealed)</option>
+          </select>
+          <label style="margin:0; display:flex; align-items:center; gap:6px; color:var(--text);">
+            <input type="checkbox" id="togglePersonalSecondary" /> Deliver personal emails as secondary
+          </label>
+          <button class="secondary" id="refreshPeopleBtn">Refresh</button>
+        </div>
+        <div id="peopleCounts" style="font-size:12px; color:var(--muted); margin-bottom:10px;"></div>
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Title &amp; Company</th>
+              <th>Email</th>
+              <th>Status &amp; Confidence</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="peopleTbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="tab-jobs" class="hidden">
+      <div class="card">
+        <h2>Learned Company Email Patterns &amp; MX Health</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Domain</th>
+              <th>MX Provider</th>
+              <th>SPF / DMARC</th>
+              <th>Inferred Pattern</th>
+              <th>Catch-All Verdict</th>
+              <th>SMTP Reachable</th>
+            </tr>
+          </thead>
+          <tbody id="orgsTbody"></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h2>Verification Jobs (<code>email_verify_requests</code>)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Job</th>
+              <th>Status</th>
+              <th>Verified</th>
+              <th>Guessed</th>
+              <th>Bounced</th>
+              <th>Unavailable</th>
+              <th>Created</th>
+            </tr>
+          </thead>
+          <tbody id="jobsTbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const tabs = document.querySelectorAll(".tab-btn");
+    tabs.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        tabs.forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const target = btn.dataset.tab;
+        ["finder", "people", "jobs"].forEach((t) => {
+          document.getElementById("tab-" + t).classList.toggle("hidden", t !== target);
+        });
+        if (target === "people") loadPeople();
+        if (target === "jobs") loadJobsAndOrgs();
+      });
+    });
+
+    function esc(s) {
+      return String(s ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
+
+    function statusBadge(status) {
+      const cls = status === "verified" ? "verified" : status === "unavailable" ? "unavailable" : "extrapolated";
+      return `<span class="badge ${cls}">${esc(status)}</span>`;
+    }
+
+    async function loadTeamSettings() {
+      const res = await fetch("/api/v1/teams/current");
+      const data = await res.json();
+      document.getElementById("togglePersonalSecondary").checked = Boolean(data.team.deliver_personal_as_secondary);
+    }
+
+    document.getElementById("togglePersonalSecondary").addEventListener("change", async (e) => {
+      await fetch("/api/v1/teams/current", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deliver_personal_as_secondary: e.target.checked }),
+      });
+      loadPeople();
+    });
+
+    const relayInput = document.getElementById("smtpRelayUrl");
+    relayInput.value = localStorage.getItem("smtpRelayUrl") || "";
+    relayInput.addEventListener("change", () => {
+      localStorage.setItem("smtpRelayUrl", relayInput.value.trim());
+    });
+    function getSmtpRelayOption() {
+      const val = relayInput.value.trim();
+      return val ? { smtpRelayUrl: val } : {};
+    }
+
+    async function refreshPort25Status() {
+      const badge = document.getElementById("port25Badge");
+      const hint = document.getElementById("port25Hint");
+      badge.className = "badge extrapolated";
+      badge.textContent = "Checking Port 25...";
+      try {
+        const res = await fetch("/api/v1/network/smtp-status");
+        const s = await res.json();
+        if (s.port25Open) {
+          badge.className = "badge verified";
+          badge.textContent = "Port 25 Open (Live Catch-All Ready)";
+          hint.textContent = "";
+        } else if (s.relayConfigured || relayInput.value.trim()) {
+          badge.className = "badge business";
+          badge.textContent = "Using Remote SMTP Worker";
+          hint.textContent = s.relayUrl || relayInput.value.trim();
+        } else {
+          badge.className = "badge extrapolated";
+          badge.textContent = `Port 25 Blocked (${s.error || "ETIMEDOUT"})`;
+          hint.textContent = "ISP blocks outbound Port 25 — DNS/Pattern/OSINT work; add Remote Worker URL or run on a VPS for live Catch-All.";
+        }
+      } catch {
+        badge.textContent = "Port 25 Check Failed";
+      }
+    }
+    document.getElementById("checkPort25Btn").addEventListener("click", refreshPort25Status);
+
+    async function runLinkedInDiscovery(payload) {
+      const btn = document.getElementById("li-btn");
+      btn.disabled = true;
+      btn.textContent = "Extracting LinkedIn & Running Waterfall...";
+      try {
+        const res = await fetch("/api/v1/discover/from-linkedin", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...payload, ...getSmtpRelayOption() }),
+        });
+        const data = await res.json();
+        renderDiscoveryResult(data);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Extract LinkedIn & Start Discovery";
+      }
+    }
+
+    document.getElementById("linkedin-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await runLinkedInDiscovery({
+        linkedinUrl: document.getElementById("liUrl").value,
+        companyOrDomain: document.getElementById("liCompanyOrDomain").value,
+        profileText: document.getElementById("liProfileText").value,
+        enableSmtp: document.getElementById("liEnableSmtp").checked,
+        enableWebsiteOsint: document.getElementById("liEnableWebsiteOsint").checked,
+        prospectedForTeam: document.getElementById("liProspected").checked,
+      });
+    });
+
+    function buildBookmarkletCode() {
+      const origin = window.location.origin;
+      return (
+        "javascript:(()=>{if(!location.hostname.endsWith('linkedin.com')||(!location.pathname.includes('/in/')&&!location.pathname.includes('/pub/'))){alert('Open a LinkedIn profile tab (/in/...) first, then click this bookmarklet!');return;}" +
+        "const u=location.href.split('?')[0];" +
+        "const slug=(location.pathname.match(/\\/(?:in|pub)\\/([^\\/]+)/i)||[])[1]||'';" +
+        "const clean=(s)=>String(s||'').replace(/\\s+/g,' ').trim();" +
+        "const main=document.querySelector('main')||document;" +
+        "const titleName=clean((document.title||'').replace(/\\s*\\|\\s*LinkedIn.*$/i,'').split(' - ')[0]);" +
+        "const sticky=[...main.querySelectorAll('a[href*=\"/in/'+slug+'\"][aria-label],a[href*=\"/in/\"][aria-label]')].find(a=>!/photo/i.test(a.getAttribute('aria-label')||'')&&a.querySelectorAll('p').length>=2);" +
+        "const stickyPs=sticky?[...sticky.querySelectorAll('p')].map(p=>clean(p.innerText)).filter(Boolean):[];" +
+        "const h2=clean(main.querySelector('a[componentkey^=\"ProfileVerificationTriggerRef-\"] h2')?.innerText||main.querySelector('[id*=\"Topcard\"] h2')?.innerText||main.querySelector('h1')?.innerText);" +
+        "const fullName=h2||clean(sticky?.getAttribute('aria-label'))||stickyPs[0]||titleName;" +
+        "let headline=clean(main.querySelector('.text-body-medium.break-words')?.innerText)||stickyPs[1]||'';" +
+        "if(!headline){const card=main.querySelector('[id*=\"Topcard\"]')||main.querySelector('a[componentkey^=\"ProfileVerificationTriggerRef-\"]')?.closest('section,div[class]')?.parentElement;" +
+        "const ps=card?[...card.querySelectorAll('p')].filter(p=>p.getBoundingClientRect().width>0).map(p=>clean(p.innerText)).filter(t=>t&&t!==fullName&&!/^(He|She|They)\\//i.test(t)&&!/^[·•\\s]*(?:1st|2nd|3rd\\+?)$/i.test(t)&&!/\\bconnections\\b|\\bfollowers\\b|Contact info/i.test(t)):[];" +
+        "headline=ps[0]||'';}" +
+        "let company=clean(main.querySelector('[aria-label*=\"Current company\"]')?.innerText||main.querySelector('button[aria-label*=\"Current company\"]')?.innerText);" +
+        "if(!company){const expH2=[...main.querySelectorAll('h2')].find(h=>/^Experience$/i.test(clean(h.innerText)));" +
+        "let expRoot=main.querySelector('[id*=\"Experience\"]')||expH2;for(let i=0;i<5&&expRoot&&!expRoot.querySelector('a[href*=\"/company/\"]');i++)expRoot=expRoot.parentElement;" +
+        "const expLink=expRoot?[...expRoot.querySelectorAll('a[href*=\"/company/\"]')].find(a=>{const ps=[...a.querySelectorAll('p')].map(p=>clean(p.innerText));return(ps.length>=2||a.querySelector('svg[aria-label$=\" logo\"]'))&&!ps.some(x=>/\\bfollowers\\b/i.test(x));}):null;" +
+        "if(expLink){const ll=clean(expLink.querySelector('svg[aria-label$=\" logo\"]')?.getAttribute('aria-label')).replace(/\\s+logo$/i,'');" +
+        "if(ll){company=ll;}else{const eps=[...expLink.querySelectorAll('p')].map(p=>clean(p.innerText)).filter(Boolean);" +
+        "const el=eps.find(x=>x.includes('·')&&/(?:full-time|part-time|internship|contract|freelance|self-employed)/i.test(x));" +
+        "company=el?clean(el.split('·')[0]):(eps.length>=2&&/\\d+\\s*(?:yr|yrs|mo|mos)/i.test(eps[1])?eps[0]:(eps[1]||eps[0]||''));}}}" +
+        "if(!company&&headline){const m=/(?:\\bat\\s+|@\\s*)([^|·,]+)/i.exec(headline);if(m)company=clean(m[1]);}" +
+        "const p=new URLSearchParams({linkedinUrl:u,fullName,title:headline,companyName:company,autoStart:'1'});" +
+        `window.open('${origin}/?'+p.toString(),'_blank');})();`
+      );
+    }
+
+    const bmEl = document.getElementById("bookmarkletLink");
+    bmEl.setAttribute("href", buildBookmarkletCode());
+    bmEl.addEventListener("click", (e) => {
+      e.preventDefault();
+      alert("Is button ko direct yahan click na karein — isko Chrome Bookmarks Bar par drag karein (ya Copy Bookmarklet dabayein), aur jab aap LinkedIn profile page par hon tab wahan click karein!");
+    });
+    document.getElementById("copyBookmarkletBtn").addEventListener("click", async () => {
+      await navigator.clipboard?.writeText(buildBookmarkletCode());
+      document.getElementById("copyBookmarkletBtn").textContent = "Copied!";
+      setTimeout(() => {
+        document.getElementById("copyBookmarkletBtn").textContent = "Copy Bookmarklet";
+      }, 1500);
+    });
+
+    document.getElementById("discover-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("discover-btn");
+      btn.disabled = true;
+      btn.textContent = "Running Waterfall...";
+      try {
+        const res = await fetch("/api/v1/discover/email", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            firstName: document.getElementById("firstName").value,
+            lastName: document.getElementById("lastName").value,
+            domain: document.getElementById("domain").value,
+            companyName: document.getElementById("companyName").value,
+            title: document.getElementById("title").value,
+            githubUsername: document.getElementById("githubUsername").value,
+            enableSmtp: document.getElementById("enableSmtp").checked,
+            enableWebsiteOsint: document.getElementById("enableWebsiteOsint").checked,
+            enableGitHubOsint: document.getElementById("enableGitHubOsint").checked,
+            prospectedForTeam: document.getElementById("prospectedForTeam").checked,
+            ...getSmtpRelayOption(),
+          }),
+        });
+        const data = await res.json();
+        renderDiscoveryResult(data);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Run Waterfall Discovery";
+      }
+    });
+
+    document.getElementById("verify-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("verify-btn");
+      btn.disabled = true;
+      try {
+        const res = await fetch("/api/v1/verify/email", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: document.getElementById("verifyEmailInput").value,
+            ...getSmtpRelayOption(),
+          }),
+        });
+        const data = await res.json();
+        const v = data.verification;
+        const unreachableNotice =
+          v.smtpReachable === false && v.email_status !== "unavailable"
+            ? `<div style="padding:9px 12px;margin-bottom:12px;border-radius:8px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);font-size:12.5px;color:#fbbf24;">
+                <strong>Why Catch-All shows <code>unreachable</code>:</strong> Outbound TCP <strong>Port 25</strong> (<code>${esc(v.dns?.mxRecords?.[0]?.exchange || "MX")}:25</code>) timed out (<code>${esc(v.smtpProbe?.message || "ETIMEDOUT")}</code>) kyunki aapka local ISP/network Port 25 block karta hai. Catch-All aur live mailbox check sirf Port 25 SMTP <code>RCPT TO</code> se hota hai — DNS akela catch-all nahi bata sakta. Live Catch-All chalane ke liye app ko Port-25-open VPS par run karein ya upar <strong>Remote SMTP Worker URL</strong> set karein.
+              </div>`
+            : "";
+        document.getElementById("finder-results").innerHTML = `
+          <div class="card">
+            <h2>Single Email Verification Result</h2>
+            <div class="kpi-grid">
+              <div class="kpi"><div class="k">Email</div><div class="v">${esc(v.email)}</div></div>
+              <div class="kpi"><div class="k">Status</div><div class="v">${statusBadge(v.email_status)}</div></div>
+              <div class="kpi"><div class="k">Type</div><div class="v"><span class="badge ${v.free_domain ? "personal" : "business"}">${v.free_domain ? "Personal (free_domain)" : "Business"}</span></div></div>
+              <div class="kpi"><div class="k">MX / Catch-All</div><div class="v">${esc(v.dns?.mxProvider || "none")} / ${esc(v.email_domain_catchall_verdict)}${v.viaRelay ? " (via relay)" : ""}</div></div>
+            </div>
+            ${unreachableNotice}
+            <pre>${esc(JSON.stringify(data, null, 2))}</pre>
+          </div>`;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    function renderDiscoveryResult(data) {
+      if (data.error) {
+        document.getElementById("finder-results").innerHTML = `<div class="card"><h2>Error</h2><p>${esc(data.error)}</p></div>`;
+        return;
+      }
+      const lp = data.linkedinProfile;
+      const dr = data.domainResolution;
+      const linkedinBanner = lp ? `
+        <div style="padding:10px 12px;margin-bottom:14px;border-radius:8px;background:var(--panel-2);border:1px solid var(--border);font-size:12.5px;">
+          <strong>LinkedIn Profile Extracted:</strong>
+          <code>${esc(lp.slug)}</code> · Fetch: <strong>${esc(lp.fetchStatus)}</strong>${lp.blockedReason ? ` (${esc(lp.blockedReason)})` : ""}<br>
+          Name: <strong>${esc(lp.fullName || "-")}</strong> · Title: ${esc(lp.title || "-")} · Company: ${esc(lp.companyName || "-")}
+          ${dr ? ` · Domain: <code>${esc(dr.domain || "unresolved")}</code> (${esc(dr.source)})` : ""}
+        </div>` : "";
+
+      if (data.needsInput) {
+        if (lp?.firstName) document.getElementById("firstName").value = lp.firstName;
+        if (lp?.lastName) document.getElementById("lastName").value = lp.lastName;
+        document.getElementById("finder-results").innerHTML = `
+          <div class="card">
+            <h2>Company Domain Needed to Finish Discovery</h2>
+            ${linkedinBanner}
+            <p style="color:var(--amber);font-size:13px;">
+              LinkedIn ne unauthenticated fetch block kar diya (${esc(lp?.blockedReason || "authwall")}), isliye company ka naam/domain nahi mil paya.
+              Upar <strong>Company Domain or Company Name</strong> box me company daalein (e.g. <code>qcells.com</code> ya <code>Stripe</code>) ya LinkedIn page ka header text paste karke dubara submit karein!
+            </p>
+          </div>`;
+        document.getElementById("liCompanyOrDomain").focus();
+        return;
+      }
+
+      const c = data.contact;
+      const t = data.trace;
+      const emailsHtml = (c.contact_emails || []).map((em) => `
+        <tr>
+          <td><strong>${esc(em.email)}</strong><br><span style="font-size:11px;color:var(--muted);">md5: ${esc(em.email_md5.slice(0, 12))}...</span></td>
+          <td><span class="badge ${em.free_domain ? "personal" : "business"}">${em.free_domain ? "Personal (free_domain)" : "Business"}</span> · pos ${em.position}</td>
+          <td>${statusBadge(em.email_status)} ${em.extrapolated_email_confidence != null ? `(${Math.round(em.extrapolated_email_confidence * 100)}%)` : ""}</td>
+          <td>${esc(em.source)}<br><span style="font-size:11px;color:var(--muted);">${esc(em.email_status_unavailable_reason || "")}</span></td>
+        </tr>`).join("");
+
+      const candHtml = (data.scoredCandidates || []).map((cand) => `
+        <tr>
+          <td>${esc(cand.email)}</td>
+          <td>${esc(cand.pattern)}</td>
+          <td>${esc(cand.smtpOutcome)} ${cand.smtpCode ? `(${cand.smtpCode})` : ""}</td>
+          <td>${Math.round(cand.confidence * 100)}%</td>
+        </tr>`).join("");
+
+      document.getElementById("finder-results").innerHTML = `
+        <div class="card">
+          <h2>Discovery &amp; Verification Trace — ${esc(c.name)} (${esc(t.domain)})</h2>
+          ${linkedinBanner}
+          <div class="kpi-grid">
+            <div class="kpi"><div class="k">Primary Email</div><div class="v">${esc(c.email || "None")}</div></div>
+            <div class="kpi"><div class="k">Status</div><div class="v">${statusBadge(c.email_status)}</div></div>
+            <div class="kpi"><div class="k">MX Provider</div><div class="v">${esc(t.mxProvider)} (SPF:${t.hasSpf ? "Y" : "N"} DMARC:${t.hasDmarc ? "Y" : "N"})</div></div>
+            <div class="kpi"><div class="k">Catch-All / SMTP</div><div class="v">${esc(t.smtpProbe.catchAllVerdict)} / ${t.smtpProbe.smtpReachable ? "Reachable" : "Blocked/Skipped"}</div></div>
+            <div class="kpi"><div class="k">Inferred Pattern</div><div class="v">${esc(t.inferredPattern?.pattern || "None yet")}</div></div>
+          </div>
+          ${!t.smtpProbe.smtpReachable && t.smtpProbe.error && t.smtpProbe.error !== "smtp_skipped" ? `<div style="padding:8px 11px;margin-bottom:12px;border-radius:8px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);font-size:12px;color:#fbbf24;"><strong>SMTP Port 25 Notice:</strong> Live TCP Port 25 connection timed out/blocked (<code>${esc(t.smtpProbe.error)}</code>) on this local network. DNS MX, SPF/DMARC, OSINT, aur Pattern Guessing cleanly run hue hain; live <code>250 OK</code> verification ke liye Port-25-open VPS par run karein.</div>` : ""}
+          ${t.osintWebsite ? `<div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Website OSINT crawled ${t.osintWebsite.crawledUrls.length} pages (${t.osintWebsite.companyEmailsCount} company emails, ${t.osintWebsite.roleEmailsCount} role emails).</div>` : ""}
+          ${c.contact_emails ? `<h3>Resolved Emails (<code>contact_emails[]</code>)</h3>
+            <table><thead><tr><th>Email</th><th>Class</th><th>Status</th><th>Source / Note</th></tr></thead><tbody>${emailsHtml}</tbody></table>` : `<p style="color:var(--amber);">Saved as Net New (masked): <code>${esc(c.email)}</code> — reveal in the People tab.</p>`}
+          <h3 style="margin-top:16px;">Candidate Permutations Probed</h3>
+          <table><thead><tr><th>Candidate</th><th>Pattern</th><th>SMTP Outcome</th><th>Confidence</th></tr></thead><tbody>${candHtml}</tbody></table>
+          <h3 style="margin-top:16px;">Apollo-Aligned Response JSON</h3>
+          <pre>${esc(JSON.stringify(data, null, 2))}</pre>
+        </div>`;
+    }
+
+    async function loadPeople() {
+      const q = document.getElementById("peopleSearch").value;
+      const st = document.getElementById("statusFilter").value;
+      const team = document.getElementById("teamFilter").value;
+      const payload = {
+        q_keywords: q,
+        ...(st ? { contact_email_status_v2: [st] } : {}),
+        ...(team ? { prospected_by_current_team: [team] } : {}),
+      };
+      const [searchRes, metaRes] = await Promise.all([
+        fetch("/api/v1/mixed_people/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }),
+        fetch("/api/v1/mixed_people/search_metadata_mode", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }),
+      ]);
+      const data = await searchRes.json();
+      const meta = await metaRes.json();
+      const f = meta.faceting;
+      document.getElementById("peopleCounts").textContent =
+        `Total: ${meta.pipeline_total} | Saved: ${f.prospected_by_current_team_facets.yes} | Net New: ${f.prospected_by_current_team_facets.no} | Verified: ${f.contact_email_status_v2_facets.verified} | Extrapolated: ${f.contact_email_status_v2_facets.unverified} | Unavailable: ${f.contact_email_status_v2_facets.unavailable}`;
+
+      document.getElementById("peopleTbody").innerHTML = (data.records || []).map((r) => {
+        const extraEmails = (r.contact_emails || []).slice(1).map((e) =>
+          `<div style="margin-top:4px;"><span class="badge ${e.free_domain ? "personal" : "business"}">${e.free_domain ? "Personal" : "Business"}</span> ${esc(e.email)}</div>`
+        ).join("");
+        return `
+          <tr>
+            <td><strong>${esc(r.name)}</strong><br><span style="font-size:11px;color:var(--muted);">${r.revealed_for_current_team ? "Saved Contact" : "Net New (Masked)"}</span></td>
+            <td>${esc(r.title || "-")}<br><span style="color:var(--muted);">${esc(r.account?.name || r.account?.domain || "-")}</span></td>
+            <td>
+              ${r.revealed_for_current_team
+            ? `<span class="badge ${r.free_domain ? "personal" : "business"}">${r.free_domain ? "Personal" : "Business"}</span> <strong>${esc(r.email || "No email")}</strong>${extraEmails}`
+            : `<code style="color:var(--muted);">${esc(r.email)}</code>`}
+            </td>
+            <td>
+              ${statusBadge(r.email_status)}
+              ${r.extrapolated_email_confidence != null ? `<div style="font-size:11px;color:var(--muted);margin-top:4px;">Confidence: ${Math.round(r.extrapolated_email_confidence * 100)}%</div>` : ""}
+              ${r.email_domain_catchall ? `<div style="font-size:11px;color:var(--amber);">Catch-all domain</div>` : ""}
+            </td>
+            <td>
+              ${r.revealed_for_current_team
+            ? `<span style="font-size:11px;color:var(--muted);">Source: ${esc(r.primary_email_source || "-")}</span>`
+            : `<button class="secondary" onclick="revealPerson('${esc(r.id)}')">Access email</button>`}
+            </td>
+          </tr>`;
+      }).join("");
+    }
+
+    window.revealPerson = async (id) => {
+      await fetch(`/api/v1/people/${encodeURIComponent(id)}/reveal`, { method: "POST" });
+      loadPeople();
+    };
+
+    document.getElementById("refreshPeopleBtn").addEventListener("click", loadPeople);
+    document.getElementById("statusFilter").addEventListener("change", loadPeople);
+    document.getElementById("teamFilter").addEventListener("change", loadPeople);
+
+    async function loadJobsAndOrgs() {
+      const [orgsRes, jobsRes] = await Promise.all([
+        fetch("/api/v1/organizations"),
+        fetch("/api/v1/email_verify_requests/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }),
+      ]);
+      const orgsData = await orgsRes.json();
+      const jobsData = await jobsRes.json();
+
+      document.getElementById("orgsTbody").innerHTML = (orgsData.organizations || []).map((o) => `
+        <tr>
+          <td><strong>${esc(o.domain)}</strong><br><span style="font-size:11px;color:var(--muted);">${esc(o.name)}</span></td>
+          <td>${esc(o.mx_provider)}</td>
+          <td>SPF: ${o.has_spf ? "Yes" : "No"} · DMARC: ${o.has_dmarc ? "Yes" : "No"}</td>
+          <td>${o.inferred_pattern ? `<code>${esc(o.inferred_pattern)}</code> (${Math.round(o.pattern_confidence * 100)}%)` : "-"}</td>
+          <td>${esc(o.email_domain_catchall_verdict)}</td>
+          <td>${o.smtp_reachable === null ? "Unknown" : o.smtp_reachable ? "Yes" : "Blocked / Unreachable"}</td>
+        </tr>`).join("");
+
+      document.getElementById("jobsTbody").innerHTML = (jobsData.email_verify_requests || []).map((j) => `
+        <tr>
+          <td>${esc(j.name)}</td>
+          <td>${esc(j.status)}</td>
+          <td>${j.num_verified}</td>
+          <td>${j.num_guessed}</td>
+          <td>${j.num_bounced}</td>
+          <td>${j.num_unavailable}</td>
+          <td style="font-size:11px;color:var(--muted);">${esc(j.created_at)}</td>
+        </tr>`).join("");
+    }
+
+    loadTeamSettings();
+    refreshPort25Status();
+
+    // Auto-start discovery when launched from the LinkedIn Chrome bookmarklet/extension or valid query params.
+    const qp = new URLSearchParams(window.location.search);
+    const qpLinkedin = qp.get("linkedinUrl") || "";
+    const isValidLinkedInQuery = /linkedin\.com\/(?:in|pub)\//i.test(qpLinkedin);
+    if (isValidLinkedInQuery) {
+      document.getElementById("liUrl").value = qpLinkedin;
+      const compOrDom = qp.get("domain") || qp.get("companyName") || "";
+      document.getElementById("liCompanyOrDomain").value = compOrDom;
+      const qName = qp.get("fullName") || "";
+      const qTitle = qp.get("title") || "";
+      if (qName || qTitle) {
+        document.getElementById("liProfileText").value = [qName, qTitle].filter(Boolean).join("\n");
+      }
+      if (qp.get("autoStart") === "1") {
+        runLinkedInDiscovery({
+          linkedinUrl: qpLinkedin,
+          fullName: qName,
+          title: qTitle,
+          companyName: qp.get("companyName") || "",
+          domain: qp.get("domain") || "",
+          enableSmtp: true,
+          prospectedForTeam: true,
+        });
+      }
+    }
+  </script>
+</body>
+
+</html>

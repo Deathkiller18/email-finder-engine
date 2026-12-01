@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "In-House Email Finder (LinkedIn Companion)",
+  "version": "1.0.0",
+  "description": "Reads visible profile info from your active logged-in LinkedIn profile tab and starts local email discovery.",
+  "permissions": ["activeTab", "scripting"],
+  "host_permissions": ["http://127.0.0.1:4310/*", "http://localhost:4310/*"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Find Email from LinkedIn Profile"
+  }
+}

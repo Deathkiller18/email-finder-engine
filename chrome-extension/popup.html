@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <style>
+    body { width: 340px; margin: 0; padding: 14px; font-family: system-ui, sans-serif; background: #0b1020; color: #e7ecf7; font-size: 13px; }
+    h3 { margin: 0 0 8px; font-size: 14px; }
+    label { display: block; font-size: 11px; color: #93a3c7; margin: 8px 0 3px; }
+    input { width: 100%; box-sizing: border-box; padding: 7px 9px; border-radius: 6px; border: 1px solid #263458; background: #131a2e; color: #e7ecf7; font-size: 12.5px; }
+    button { width: 100%; margin-top: 10px; padding: 9px; border: none; border-radius: 7px; background: #3b82f6; color: #fff; font-weight: 700; cursor: pointer; }
+    button.sec { background: #19233d; border: 1px solid #263458; margin-top: 6px; }
+    #status { margin-top: 10px; font-size: 12px; background: #131a2e; border: 1px solid #263458; border-radius: 7px; padding: 9px; display: none; word-break: break-word; }
+  </style>
+</head>
+<body>
+  <h3>Email Finder (LinkedIn Tab)</h3>
+  <div id="note" style="font-size:11.5px;color:#93a3c7;">Reading active tab...</div>
+  <label>LinkedIn URL</label>
+  <input id="url" type="text" readonly />
+  <label>Full Name</label>
+  <input id="fullName" type="text" />
+  <label>Title / Headline</label>
+  <input id="title" type="text" />
+  <label>Company Name or Domain</label>
+  <input id="company" type="text" placeholder="e.g. IFS or ifs.com" />
+  <button id="findBtn">Find &amp; Verify Email</button>
+  <button id="openBtn" class="sec">Open Full Trace in Dashboard</button>
+  <div id="status"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "name": "email-finder-engine",
+  "version": "1.0.0",
+  "description": "In-house Apollo-style B2B work & personal email discovery, pattern inference, DNS/MX/Catch-all/SMTP verification, and enrichment API.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}
