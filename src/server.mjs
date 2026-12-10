@@ -1,12 +1,15 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import http from "node:http";
+import net from "node:net";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { newObjectId, openDatabase } from "./db.mjs";
-import { crawlCompanyWebsite } from "./discovery/osint.mjs";
+import { crawlCompanyWebsite, extractStructuredSiblingSamples } from "./discovery/osint.mjs";
+import { importCompanyPatterns } from "./discovery/patternImport.mjs";
 import { inferCompanyPattern } from "./discovery/patterns.mjs";
-import { normalizeDomain } from "./domain/emailClassify.mjs";
+import { classifyEmail, normalizeDomain } from "./domain/emailClassify.mjs";
 import {
   discoverAndVerifyPerson,
   discoverFromLinkedInProfile,
@@ -15,15 +18,29 @@ import {
   refreshCompanyPattern,
   serializePersonRecord,
 } from "./pipeline/discoverEmail.mjs";
+import { checkReacherBackendHealth } from "./verification/reacher.mjs";
 import {
   checkPort25Connectivity,
   inspectDomainDns,
   probeDomainSmtp,
+  verifyBulkEmails,
   verifySingleEmail,
 } from "./verification/smtpVerifier.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = resolve(__dirname, "..", "public");
+
+const SECURITY_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "no-referrer",
+};
+const LOOPBACK_HOSTNAMES = new Set(["127.0.0.1", "localhost", "[::1]"]);
+const JSON_CONTENT_TYPE_RE = /^application\/(?:[\w.+-]+\+)?json(?:\s*;|$)/i;
+const HOSTNAME_RE = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i;
+const WORKER_ROUTE = "/api/v1/worker/smtp-probe";
+const MAX_WORKER_CANDIDATES = 25;
+const MAX_WORKER_MX_RECORDS = 5;
 
 /**
  * Send JSON HTTP response.
@@ -31,6 +48,7 @@ const PUBLIC_DIR = resolve(__dirname, "..", "public");
 function sendJson(res, status, data) {
   const payload = JSON.stringify(data, null, 2);
   res.writeHead(status, {
+    ...SECURITY_HEADERS,
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
   });
@@ -38,7 +56,8 @@ function sendJson(res, status, data) {
 }
 
 /**
- * Read bounded JSON request body.
+ * Read bounded JSON request body. Non-empty bodies must be sent as `application/json`, which a
+ * cross-site HTML form or `no-cors` fetch cannot do without a CORS preflight.
  */
 async function readJsonBody(req, maxBytes = 1_000_000) {
   const chunks = [];
@@ -52,11 +71,141 @@ async function readJsonBody(req, maxBytes = 1_000_000) {
   }
   const raw = Buffer.concat(chunks).toString("utf8").trim();
   if (!raw) return {};
+  if (!JSON_CONTENT_TYPE_RE.test(String(req.headers["content-type"] ?? ""))) {
+    throw Object.assign(new Error("Content-Type must be application/json"), { statusCode: 415 });
+  }
   try {
     return JSON.parse(raw);
   } catch {
     throw Object.assign(new Error("Invalid JSON body"), { statusCode: 400 });
   }
+}
+
+function splitList(value) {
+  return String(value ?? "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+/**
+ * Hosts/origins allowed to talk to this local API besides its own loopback origin.
+ * `ALLOWED_HOSTS` (e.g. a reverse-proxy hostname) and `ALLOWED_ORIGINS` (e.g. a pinned
+ * `chrome-extension://<id>`) are comma-separated.
+ */
+function buildAccessPolicy(config) {
+  const fromConfig = (list) => (list ?? []).map((v) => String(v).trim().toLowerCase()).filter(Boolean);
+  return {
+    allowedHosts: new Set([...splitList(process.env.ALLOWED_HOSTS), ...fromConfig(config.allowedHosts)]),
+    allowedOrigins: new Set([...splitList(process.env.ALLOWED_ORIGINS), ...fromConfig(config.allowedOrigins)]),
+  };
+}
+
+function isAllowedHostHeader(hostHeader, localPort, policy) {
+  const host = String(hostHeader ?? "").trim().toLowerCase();
+  if (!host) return false;
+  if (policy.allowedHosts.has(host)) return true;
+  const match = /^(\[[^\]]+\]|[^:]+)(?::(\d+))?$/.exec(host);
+  if (!match) return false;
+  const port = match[2] ? Number(match[2]) : 80;
+  return LOOPBACK_HOSTNAMES.has(match[1]) && port === localPort;
+}
+
+function isAllowedOrigin(origin, hostHeader, policy) {
+  const value = String(origin ?? "").trim().toLowerCase();
+  if (!value || value === "null") return false;
+  if (value === `http://${String(hostHeader ?? "").trim().toLowerCase()}`) return true;
+  if (policy.allowedOrigins.has(value)) return true;
+  // The bundled Chrome extension calls the API from its own origin; pin its ID via ALLOWED_ORIGINS to restrict this.
+  const extensionPinned = [...policy.allowedOrigins].some((o) => o.startsWith("chrome-extension://"));
+  return !extensionPinned && value.startsWith("chrome-extension://");
+}
+
+/**
+ * Reject cross-site browser requests (CSRF form posts, `<img>` GETs) and DNS-rebinding attempts.
+ * Non-browser clients (curl, scripts, tests) send neither `Origin` nor `Sec-Fetch-Site` and pass.
+ * @returns {string | null} rejection reason
+ */
+function rejectUntrustedRequest(req, pathname, policy) {
+  if (!isAllowedHostHeader(req.headers.host, req.socket?.localPort, policy)) {
+    return "Forbidden: unexpected Host header (set ALLOWED_HOSTS when serving behind a proxy)";
+  }
+  const origin = req.headers.origin;
+  if (origin !== undefined) {
+    return isAllowedOrigin(origin, req.headers.host, policy) ? null : "Forbidden: cross-origin request";
+  }
+  const fetchSite = String(req.headers["sec-fetch-site"] ?? "").toLowerCase();
+  if (pathname.startsWith("/api/") && (fetchSite === "cross-site" || fetchSite === "same-site")) {
+    return "Forbidden: cross-site request";
+  }
+  return null;
+}
+
+function normalizeServiceUrl(value) {
+  try {
+    const parsed = new URL(String(value ?? "").trim());
+    return `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}`.toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Credential to send to a caller-chosen service URL (SMTP relay / Reacher). This server's own secret is
+ * only ever sent to the URL it was configured with; any other URL gets the caller's own secret or none.
+ */
+function credentialForCallerUrl(callerUrl, configuredUrl, callerSecret, configuredSecret) {
+  if (typeof callerSecret === "string") return callerSecret;
+  const target = normalizeServiceUrl(callerUrl);
+  if (target && target === normalizeServiceUrl(configuredUrl)) return configuredSecret;
+  return "";
+}
+
+function tokensMatch(provided, expected) {
+  const a = createHash("sha256").update(String(provided ?? "")).digest();
+  const b = createHash("sha256").update(String(expected)).digest();
+  return timingSafeEqual(a, b);
+}
+
+/**
+ * Validate a remote worker probe request so nothing but well-formed addresses at the requested
+ * domain (and sane HELO / MAIL FROM / MX values) can reach the SMTP dialogue.
+ * @returns {string | null} validation error
+ */
+function validateWorkerProbeRequest(body) {
+  const domain = normalizeDomain(body.domain || "");
+  if (!domain) return "domain is required";
+  const candidates = body.candidateEmails;
+  if (!Array.isArray(candidates) || candidates.length === 0) return "a non-empty candidateEmails array is required";
+  if (candidates.length > MAX_WORKER_CANDIDATES) return `at most ${MAX_WORKER_CANDIDATES} candidateEmails per request`;
+  for (const candidate of candidates) {
+    const parsed = typeof candidate === "string" && !/[\r\n<>]/.test(candidate) ? classifyEmail(candidate) : null;
+    if (!parsed || (parsed.domain !== domain && !parsed.domain.endsWith(`.${domain}`))) {
+      return `invalid candidate email for ${domain}: ${JSON.stringify(String(candidate)).slice(0, 120)}`;
+    }
+  }
+  if (body.heloDomain !== undefined && (typeof body.heloDomain !== "string" || !HOSTNAME_RE.test(body.heloDomain))) {
+    return "heloDomain must be a plain hostname";
+  }
+  if (
+    body.mailFrom !== undefined &&
+    body.mailFrom !== "" &&
+    (typeof body.mailFrom !== "string" || /[\r\n<>]/.test(body.mailFrom) || !classifyEmail(body.mailFrom))
+  ) {
+    return "mailFrom must be an email address (or empty for the null sender)";
+  }
+  if (body.mxRecords !== undefined) {
+    if (!Array.isArray(body.mxRecords) || body.mxRecords.length > MAX_WORKER_MX_RECORDS) {
+      return `mxRecords must be an array of at most ${MAX_WORKER_MX_RECORDS} records`;
+    }
+    for (const record of body.mxRecords) {
+      const exchange = String(record?.exchange ?? "");
+      if (!HOSTNAME_RE.test(exchange) && net.isIP(exchange) === 0) {
+        return "mxRecords[].exchange must be a hostname or IP address";
+      }
+    }
+  }
+  return null;
 }
 
 /**
@@ -111,13 +260,40 @@ function queryPeopleRecords(db, filters = {}) {
  * Extract per-request SMTP / relay overrides cleanly without duplicating conditionals across endpoints.
  */
 function buildSmtpOverrides(body, runtimeOptions) {
-  return {
+  const overrides = {
     ...runtimeOptions,
     ...(typeof body.smtpPort === "number" ? { smtpPort: body.smtpPort } : {}),
     ...(body.mxHostOverride ? { mxHostOverride: body.mxHostOverride } : {}),
-    ...(typeof body.smtpRelayUrl === "string" ? { smtpRelayUrl: body.smtpRelayUrl } : {}),
-    ...(typeof body.smtpRelayToken === "string" ? { smtpRelayToken: body.smtpRelayToken } : {}),
+    ...(typeof body.disableReacherBackend === "boolean"
+      ? { disableReacherBackend: body.disableReacherBackend }
+      : {}),
   };
+
+  if (typeof body.smtpRelayUrl === "string") {
+    overrides.smtpRelayUrl = body.smtpRelayUrl;
+    overrides.smtpRelayToken = credentialForCallerUrl(
+      body.smtpRelayUrl,
+      runtimeOptions.smtpRelayUrl ?? process.env.SMTP_RELAY_URL,
+      body.smtpRelayToken,
+      runtimeOptions.smtpRelayToken ?? process.env.SMTP_RELAY_TOKEN,
+    );
+  } else if (typeof body.smtpRelayToken === "string") {
+    overrides.smtpRelayToken = body.smtpRelayToken;
+  }
+
+  if (typeof body.reacherUrl === "string") {
+    overrides.reacherUrl = body.reacherUrl;
+    overrides.reacherSecret = credentialForCallerUrl(
+      body.reacherUrl,
+      runtimeOptions.reacherUrl ?? process.env.REACHER_API_URL,
+      body.reacherSecret,
+      runtimeOptions.reacherSecret ?? process.env.REACHER_SECRET,
+    );
+  } else if (typeof body.reacherSecret === "string") {
+    overrides.reacherSecret = body.reacherSecret;
+  }
+
+  return overrides;
 }
 
 /**
@@ -127,6 +303,7 @@ function buildSmtpOverrides(body, runtimeOptions) {
 export function createApp(config = {}) {
   const db = config.db ?? openDatabase(config.dbPath);
   const runtimeOptions = config.runtimeOptions ?? {};
+  const accessPolicy = buildAccessPolicy(config);
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -134,9 +311,19 @@ export function createApp(config = {}) {
       const method = (req.method || "GET").toUpperCase();
       const pathname = url.pathname;
 
+      // The token-authenticated worker endpoint is called server-to-server (often through a proxy);
+      // everything else is a local browser/extension API and must not be reachable cross-site.
+      if (pathname !== WORKER_ROUTE) {
+        const rejection = rejectUntrustedRequest(req, pathname, accessPolicy);
+        if (rejection) {
+          sendJson(res, 403, { error: rejection });
+          return;
+        }
+      }
+
       if (method === "GET" && (pathname === "/" || pathname === "/index.html")) {
         const html = await readFile(resolve(PUBLIC_DIR, "index.html"), "utf8");
-        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8" });
         res.end(html);
         return;
       }
@@ -195,7 +382,8 @@ export function createApp(config = {}) {
 
       if (method === "GET" && pathname === "/api/v1/network/smtp-status") {
         const relayUrl = String(url.searchParams.get("relayUrl") ?? process.env.SMTP_RELAY_URL ?? "").trim();
-        const probe = await checkPort25Connectivity(runtimeOptions);
+        const force = url.searchParams.get("force") === "1";
+        const probe = await checkPort25Connectivity({ ...runtimeOptions, force });
         sendJson(res, 200, {
           ...probe,
           relayConfigured: Boolean(relayUrl),
@@ -204,21 +392,45 @@ export function createApp(config = {}) {
         return;
       }
 
-      if (method === "POST" && pathname === "/api/v1/worker/smtp-probe") {
-        const requiredToken = process.env.SMTP_RELAY_TOKEN;
-        if (requiredToken && req.headers["x-worker-token"] !== requiredToken) {
+      if (method === "GET" && pathname === "/api/v1/network/reacher-status") {
+        const callerUrl = url.searchParams.get("reacherUrl");
+        const healthOptions = { ...runtimeOptions };
+        if (callerUrl !== null) {
+          healthOptions.reacherUrl = callerUrl;
+          healthOptions.reacherSecret = credentialForCallerUrl(
+            callerUrl,
+            runtimeOptions.reacherUrl ?? process.env.REACHER_API_URL,
+            undefined,
+            runtimeOptions.reacherSecret ?? process.env.REACHER_SECRET,
+          );
+        }
+        const status = await checkReacherBackendHealth(healthOptions);
+        sendJson(res, 200, status);
+        return;
+      }
+
+      if (method === "POST" && pathname === WORKER_ROUTE) {
+        const requiredToken = String(runtimeOptions.workerToken ?? process.env.SMTP_RELAY_TOKEN ?? "").trim();
+        if (!requiredToken) {
+          sendJson(res, 503, {
+            error: "SMTP worker is disabled. Set SMTP_RELAY_TOKEN on this server to enable remote probing.",
+          });
+          return;
+        }
+        if (!tokensMatch(req.headers["x-worker-token"], requiredToken)) {
           sendJson(res, 401, { error: "Unauthorized worker token" });
           return;
         }
-        const body = await readJsonBody(req);
-        const domain = normalizeDomain(body.domain || "");
-        if (!domain || !Array.isArray(body.candidateEmails) || body.candidateEmails.length === 0) {
-          sendJson(res, 400, { error: "domain and non-empty candidateEmails array are required" });
+        const body = await readJsonBody(req, 64_000);
+        const invalid = validateWorkerProbeRequest(body);
+        if (invalid) {
+          sendJson(res, 400, { error: invalid });
           return;
         }
+        const domain = normalizeDomain(body.domain);
         const mxRecords =
           Array.isArray(body.mxRecords) && body.mxRecords.length > 0
-            ? body.mxRecords
+            ? body.mxRecords.map((r) => ({ exchange: String(r.exchange), priority: Number(r.priority ?? 10) }))
             : (await inspectDomainDns(domain, runtimeOptions)).mxRecords;
         const result = await probeDomainSmtp(domain, body.candidateEmails, {
           ...runtimeOptions,
@@ -260,6 +472,25 @@ export function createApp(config = {}) {
         return;
       }
 
+      if (method === "POST" && pathname === "/api/v1/verify/bulk") {
+        const body = await readJsonBody(req);
+        const listFromText = typeof body.emailsText === "string"
+          ? body.emailsText.split(/[\r\n,;\s]+/).map((s) => s.trim()).filter(Boolean)
+          : [];
+        const emails = Array.isArray(body.emails) ? body.emails : listFromText;
+        if (emails.length === 0) {
+          sendJson(res, 400, { error: "emails array or emailsText string is required" });
+          return;
+        }
+        const bulk = await verifyBulkEmails(emails, {
+          ...buildSmtpOverrides(body, runtimeOptions),
+          skipSmtp: body.enableSmtp === false,
+          concurrency: body.concurrency,
+        });
+        sendJson(res, 200, bulk);
+        return;
+      }
+
       if (method === "GET" && pathname === "/api/v1/organizations") {
         const orgs = db.prepare("SELECT * FROM organizations ORDER BY updated_at DESC").all().map((o) => ({
           id: o.id,
@@ -288,15 +519,10 @@ export function createApp(config = {}) {
           runtimeOptions,
         );
         const crawl = await crawlCompanyWebsite(org.domain, runtimeOptions);
-        const extraSamples = crawl.companyEmails.map((rec) => {
-          const [p1, p2] = rec.localPart.split(/[._-]/);
-          return {
-            firstName: p1 || "",
-            lastName: p2 || "",
-            email: rec.email,
-            verified: false,
-          };
-        });
+        const extraSamples = extractStructuredSiblingSamples(crawl.companyEmails).map((s) => ({
+          ...s,
+          observed: true,
+        }));
         const patternInfo = extraSamples.length > 0
           ? refreshCompanyPattern(db, org.id, extraSamples)
           : inferCompanyPattern([]);
@@ -307,6 +533,17 @@ export function createApp(config = {}) {
           inferred_pattern: patternInfo,
           crawl,
         });
+        return;
+      }
+
+      if (method === "POST" && pathname === "/api/v1/patterns/import") {
+        const body = await readJsonBody(req);
+        if (!body.csv && !Array.isArray(body.entries)) {
+          sendJson(res, 400, { error: "csv string or entries array is required" });
+          return;
+        }
+        const summary = importCompanyPatterns(db, body);
+        sendJson(res, 200, summary);
         return;
       }
 
@@ -445,6 +682,14 @@ export function createApp(config = {}) {
       sendJson(res, 404, { error: `Route not found: ${method} ${pathname}` });
     } catch (err) {
       sendJson(res, err?.statusCode || 500, { error: err?.message || "Internal server error" });
+    }
+  });
+
+  server.on("clientError", (_err, socket) => {
+    if (socket?.writable && !socket.destroyed) {
+      socket.end("HTTP/1.1 400 Bad Request\r\n\r\n");
+    } else {
+      socket?.destroy?.();
     }
   });
 

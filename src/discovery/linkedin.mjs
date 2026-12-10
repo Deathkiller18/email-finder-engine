@@ -1,4 +1,5 @@
 import { normalizePersonName } from "../domain/emailClassify.mjs";
+import { cancelResponseBody, safeFetch } from "../net/safeFetch.mjs";
 
 const LINKEDIN_HOSTS = new Set(["linkedin.com", "www.linkedin.com"]);
 const SLUG_ID_SEGMENT_RE = /^(?:[0-9a-f]{6,}|[0-9]{4,}|[a-z0-9]{8,12})$/i;
@@ -355,7 +356,7 @@ export async function extractLinkedInProfile(
     );
   }
 
-  const fetchFn = options.fetchFn ?? fetch;
+  const fetchFn = options.fetchFn ?? safeFetch;
   const timeoutMs = options.timeoutMs ?? 4500;
   let fetchStatus = "skipped";
   let blockedReason = null;
@@ -372,8 +373,9 @@ export async function extractLinkedInProfile(
     (Boolean(derivedCompanyInput) || Boolean(snippetData.companyName));
 
   if (options.enableLinkedInFetch !== false && !alreadyHasProfileHints) {
+    let response = null;
     try {
-      const response = await fetchFn(parsedUrl.canonicalUrl, {
+      response = await fetchFn(parsedUrl.canonicalUrl, {
         method: "GET",
         redirect: "follow",
         headers: {
@@ -385,9 +387,11 @@ export async function extractLinkedInProfile(
       });
 
       if (response.status === 999 || response.status === 401 || response.status === 403 || response.status === 429) {
+        await cancelResponseBody(response);
         fetchStatus = "authwall_or_blocked";
         blockedReason = `linkedin_http_${response.status}`;
       } else if (!response.ok) {
+        await cancelResponseBody(response);
         fetchStatus = "fetch_failed";
         blockedReason = `linkedin_http_${response.status}`;
       } else {
@@ -402,6 +406,7 @@ export async function extractLinkedInProfile(
         }
       }
     } catch (err) {
+      await cancelResponseBody(response);
       fetchStatus = "fetch_failed";
       blockedReason = err?.name === "TimeoutError" ? "linkedin_timeout" : err?.message || "linkedin_fetch_error";
     }

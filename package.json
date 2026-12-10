@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "node src/server.mjs",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "merge-duplicates": "node scripts/merge-duplicate-people.mjs"
   }
 }

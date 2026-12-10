@@ -49,6 +49,10 @@ function migrateSchema(db) {
       mx_provider TEXT NOT NULL DEFAULT 'unknown',
       has_spf INTEGER NOT NULL DEFAULT 0,
       has_dmarc INTEGER NOT NULL DEFAULT 0,
+      dmarc_policy TEXT,
+      mx_agreement INTEGER NOT NULL DEFAULT 0,
+      mx_resolvers_ok INTEGER,
+      is_null_mx INTEGER NOT NULL DEFAULT 0,
       inferred_pattern TEXT,
       pattern_confidence REAL NOT NULL DEFAULT 0,
       email_domain_catchall INTEGER,
@@ -129,6 +133,30 @@ function migrateSchema(db) {
     CREATE INDEX IF NOT EXISTS idx_contact_emails_person ON contact_emails(person_id, position);
     CREATE INDEX IF NOT EXISTS idx_contact_emails_email ON contact_emails(email);
   `);
+
+  // Columns added after the first release; `CREATE TABLE IF NOT EXISTS` does not touch existing databases.
+  ensureColumns(db, "organizations", {
+    dmarc_policy: "TEXT",
+    mx_agreement: "INTEGER NOT NULL DEFAULT 0",
+    mx_resolvers_ok: "INTEGER",
+    is_null_mx: "INTEGER NOT NULL DEFAULT 0",
+  });
+  db.exec("CREATE INDEX IF NOT EXISTS idx_people_org_linkedin ON people(organization_id, linkedin_url);");
+}
+
+/**
+ * Add any missing columns to an existing table.
+ * @param {DatabaseSync} db
+ * @param {string} table
+ * @param {Record<string, string>} columns column name -> type/constraint DDL
+ */
+function ensureColumns(db, table, columns) {
+  const existing = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
+  for (const [name, ddl] of Object.entries(columns)) {
+    if (!existing.has(name)) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${ddl};`);
+    }
+  }
 }
 
 /**
@@ -165,6 +193,30 @@ function seedDefaults(db) {
       }),
       now,
     );
+  }
+}
+
+/**
+ * Run `fn` inside one SQLite write transaction. `fn` must be synchronous (no awaits), which also
+ * keeps concurrent requests from interleaving their writes.
+ * @template T
+ * @param {DatabaseSync} db
+ * @param {() => T} fn
+ * @returns {T}
+ */
+export function runInTransaction(db, fn) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = fn();
+    db.exec("COMMIT");
+    return result;
+  } catch (err) {
+    try {
+      db.exec("ROLLBACK");
+    } catch {
+      // Transaction already rolled back by SQLite.
+    }
+    throw err;
   }
 }
 

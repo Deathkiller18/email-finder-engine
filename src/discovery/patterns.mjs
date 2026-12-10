@@ -37,14 +37,37 @@ export function matchEmailPatterns(sample) {
   const name = normalizePersonName(sample);
   if (!name.first && !name.last) return [];
 
-  const matches = [];
+  let matches = [];
   for (const pattern of EMAIL_PATTERNS) {
     const local = pattern.render(name);
     if (local && local === parsed.localPart) {
       matches.push(pattern.id);
     }
   }
+  // A one-letter "first"/"last" name is really an initial (e.g. siblings like `j.smith@` scraped
+  // without a full name): prefer the initial-based pattern instead of tying with the full-name one.
+  if (name.first.length === 1) matches = preferInitialPatterns(matches, "{first}");
+  if (name.last.length === 1) matches = preferInitialPatterns(matches, "{last}");
   return matches;
+}
+
+function preferInitialPatterns(matches, fullNameToken) {
+  const initialOnly = matches.filter((id) => !id.includes(fullNameToken));
+  return initialOnly.length > 0 ? initialOnly : matches;
+}
+
+/**
+ * True when `localPart` is exactly one of the catalogued renderings of the person's name
+ * (`jane.doe`, `jdoe`, `jane`, ...).
+ * @param {{ firstName?: string, lastName?: string, fullName?: string }} person
+ * @param {string} localPart
+ */
+export function localPartMatchesPerson(person, localPart) {
+  const local = String(localPart ?? "").trim().toLowerCase();
+  if (!local) return false;
+  const name = normalizePersonName(person ?? {});
+  if (!name.first && !name.last) return false;
+  return EMAIL_PATTERNS.some((pattern) => pattern.render(name) === local);
 }
 
 /**

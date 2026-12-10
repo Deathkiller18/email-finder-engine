@@ -42,20 +42,37 @@ export const FREE_EMAIL_DOMAINS = new Set([
 export const DISPOSABLE_EMAIL_DOMAINS = new Set([
   "mailinator.com",
   "yopmail.com",
+  "yopmail.fr",
+  "yopmail.net",
   "guerrillamail.com",
+  "guerrillamailblock.com",
   "tempmail.com",
+  "temp-mail.org",
   "10minutemail.com",
   "trashmail.com",
+  "trashmail.net",
   "sharklasers.com",
   "throwawaymail.com",
+  "maildrop.cc",
+  "getnada.com",
+  "dispostable.com",
+  "mintemail.com",
+  "mohmal.com",
+  "fakeinbox.com",
+  "emailondeck.com",
+  "pokemail.net",
+  "spam4.me",
+  "mailnesia.com",
 ]);
 
 export const ROLE_LOCAL_PARTS = new Set([
   "info",
   "support",
   "help",
+  "helpdesk",
   "sales",
   "contact",
+  "contactus",
   "hello",
   "hi",
   "team",
@@ -65,7 +82,9 @@ export const ROLE_LOCAL_PARTS = new Set([
   "recruiting",
   "talent",
   "admin",
+  "admins",
   "administrator",
+  "administrators",
   "webmaster",
   "postmaster",
   "hostmaster",
@@ -76,11 +95,15 @@ export const ROLE_LOCAL_PARTS = new Set([
   "compliance",
   "billing",
   "accounts",
+  "accounting",
   "finance",
+  "payments",
+  "payroll",
   "press",
   "media",
   "pr",
   "marketing",
+  "advertising",
   "noreply",
   "no-reply",
   "donotreply",
@@ -91,7 +114,28 @@ export const ROLE_LOCAL_PARTS = new Set([
   "feedback",
   "office",
   "enquiries",
+  "inquiries",
   "inquiry",
+  "customercare",
+  "customerservice",
+  "customersupport",
+  "events",
+  "general",
+  "news",
+  "newsletter",
+  "operations",
+  "ops",
+  "orders",
+  "partners",
+  "procurement",
+  "purchasing",
+  "service",
+  "services",
+  "shipping",
+  "shop",
+  "store",
+  "sysadmin",
+  "techsupport",
 ]);
 
 const HONORIFICS = new Set(["mr", "mrs", "ms", "miss", "mx", "dr", "prof", "sir", "madam"]);
@@ -171,16 +215,28 @@ export function classifyEmail(email) {
   };
 }
 
+const TRANSLIT_MAP = {
+  ß: "ss",
+  æ: "ae",
+  ø: "o",
+  œ: "oe",
+  đ: "d",
+  ł: "l",
+  þ: "th",
+  ı: "i",
+};
+
 /**
  * Transliterate diacritics and keep only ASCII alphanumeric characters.
  * @param {string} token
  * @returns {string}
  */
-function cleanNameToken(token) {
+export function cleanNameToken(token) {
   return String(token ?? "")
+    .toLowerCase()
+    .replace(/[ßæøœđłþı]/g, (ch) => TRANSLIT_MAP[ch] ?? ch)
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
     .replace(/[^a-z0-9]/g, "");
 }
 
