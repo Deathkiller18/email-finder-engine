@@ -85,14 +85,18 @@
 
     .grid {
       display: grid;
-      grid-template-columns: 380px 1fr;
+      grid-template-columns: 380px minmax(0, 1fr);
       gap: 18px;
       align-items: start;
     }
 
+    .grid>* {
+      min-width: 0;
+    }
+
     @media (max-width: 980px) {
       .grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
       }
     }
 
@@ -102,6 +106,13 @@
       border-radius: 12px;
       padding: 18px;
       margin-bottom: 16px;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
     }
 
     .card h2 {
@@ -317,14 +328,19 @@
       <div class="card"
         style="padding:12px 16px;margin-bottom:14px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;">
         <div style="font-size:12.5px;">
-          <strong>SMTP / Catch-All Network:</strong>
-          <span id="port25Badge" class="badge extrapolated">Checking Port 25...</span>
-          <span id="port25Hint" style="color:var(--muted);margin-left:6px;"></span>
+          <div>
+            <strong>SMTP / Catch-All Network:</strong>
+            <span id="port25Badge" class="badge extrapolated">Checking Port 25...</span>
+            <span id="reacherBadge" class="badge verified" style="margin-left:6px;">Reacher-Native Ready</span>
+          </div>
+          <div id="port25Hint" style="color:var(--muted);margin-top:4px;"></div>
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <input type="text" id="smtpRelayUrl" placeholder="Optional Remote SMTP Worker URL (http://vps-ip:4310)"
-            style="width:310px;padding:6px 9px;font-size:12px;" />
-          <button type="button" class="secondary" id="checkPort25Btn">Re-check Port 25</button>
+          <input type="text" id="smtpRelayUrl" placeholder="Optional SMTP Worker URL (http://vps-ip:4310)"
+            style="width:240px;padding:6px 9px;font-size:12px;" />
+          <input type="text" id="reacherApiUrl" placeholder="Optional Reacher Backend URL (http://localhost:8080)"
+            style="width:265px;padding:6px 9px;font-size:12px;" />
+          <button type="button" class="secondary" id="checkPort25Btn">Re-check Network</button>
         </div>
       </div>
       <div class="grid">
@@ -340,10 +356,10 @@
               placeholder="Jaspreet Singh&#10;Director of Product at Qcells North America"
               style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:12.5px;font-family:var(--sans);"></textarea>
             <div class="checks">
-              <label><input type="checkbox" id="liEnableSmtp" checked /> Live DNS MX + Catch-All + SMTP Probe</label>
-              <label><input type="checkbox" id="liEnableWebsiteOsint" /> Crawl Company Website (/team, /about,
-                /contact)</label>
-              <label><input type="checkbox" id="liProspected" checked /> Reveal immediately</label>
+              <label><input type="checkbox" id="liEnableSmtp" checked /><span>Live DNS MX + Catch-All + SMTP Probe</span></label>
+              <label><input type="checkbox" id="liEnableWebsiteOsint" checked /><span>Crawl Company Website &amp; <code>security.txt</code> (learns sibling patterns)</span></label>
+              <label><input type="checkbox" id="liEnableGitHubOsint" checked /><span>Keyless GitHub Name Search &amp; Commit OSINT</span></label>
+              <label><input type="checkbox" id="liProspected" checked /><span>Reveal immediately</span></label>
             </div>
             <button type="submit" class="primary" id="li-btn">Extract LinkedIn &amp; Start Discovery</button>
             <div
@@ -391,22 +407,27 @@
             <label>GitHub Username (optional — finds work &amp; personal emails)</label>
             <input type="text" id="githubUsername" placeholder="octocat" />
             <div class="checks">
-              <label><input type="checkbox" id="enableSmtp" checked /> Live DNS MX + Catch-All + SMTP RCPT Probe</label>
-              <label><input type="checkbox" id="enableWebsiteOsint" /> Crawl Company Website (/team, /about,
-                /contact)</label>
-              <label><input type="checkbox" id="enableGitHubOsint" checked /> Check Public GitHub Commit Emails (if
-                username given)</label>
-              <label><input type="checkbox" id="prospectedForTeam" checked /> Reveal immediately (uncheck to save as Net
-                New masked)</label>
+              <label><input type="checkbox" id="enableSmtp" checked /><span>Live DNS MX + Catch-All + SMTP RCPT Probe</span></label>
+              <label><input type="checkbox" id="enableWebsiteOsint" checked /><span>Crawl Company Website &amp; <code>security.txt</code> (learns sibling patterns)</span></label>
+              <label><input type="checkbox" id="enableGitHubOsint" checked /><span>Public GitHub OSINT (username or keyless name search)</span></label>
+              <label><input type="checkbox" id="prospectedForTeam" checked /><span>Reveal immediately (uncheck to save as Net New masked)</span></label>
             </div>
             <button type="submit" class="primary" id="discover-btn">Run Waterfall Discovery</button>
           </form>
 
           <form id="verify-form" class="card">
-            <h2>3. Quick Single Email Verifier</h2>
+            <h2>3. Quick Single Email Verifier (Reacher + Dual DoH)</h2>
             <label>Email Address</label>
             <input type="text" id="verifyEmailInput" placeholder="alex@stripe.com" required />
-            <button type="submit" class="primary" id="verify-btn">Verify Format, MX, Catch-All &amp; SMTP</button>
+            <button type="submit" class="primary" id="verify-btn">Verify Format, MX, M365, Gravatar &amp; SMTP</button>
+          </form>
+
+          <form id="bulk-verify-form" class="card">
+            <h2>4. Bulk Email Verifier (List / CSV)</h2>
+            <label>Emails (one per line or comma-separated, max 100)</label>
+            <textarea id="bulkEmailsInput" rows="3" placeholder="alex@stripe.com&#10;jane.doe@acme.com"
+              style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:12.5px;font-family:var(--mono);"></textarea>
+            <button type="submit" class="primary" id="bulk-verify-btn">Bulk Verify via Reacher Engine</button>
           </form>
         </div>
 
@@ -460,6 +481,22 @@
     </section>
 
     <section id="tab-jobs" class="hidden">
+      <div class="card">
+        <h2>Import Company Patterns (CSV: <code>domain,format</code> or <code>email,first_name,last_name</code>)</h2>
+        <form id="import-patterns-form">
+          <p style="font-size:12px;color:var(--muted);margin:0 0 10px;">
+            Pre-seed known company email formats (compatible with OpenLeads <code>formats.csv</code>) or known employee emails without API keys.
+          </p>
+          <textarea id="importCsvInput" rows="4"
+            placeholder="domain,format&#10;stripe.com,{first}.{last}&#10;jane.doe@acme.com,Jane,Doe"
+            style="width:100%;padding:9px 11px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:12.5px;font-family:var(--mono);"></textarea>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;">
+            <input type="file" id="importCsvFile" accept=".csv,.txt" style="font-size:12px;color:var(--muted);" />
+            <button type="submit" class="primary" id="importCsvBtn" style="width:auto;margin-top:0;padding:8px 16px;">Import CSV Patterns</button>
+            <span id="importCsvStatus" style="font-size:12px;color:var(--muted);"></span>
+          </div>
+        </form>
+      </div>
       <div class="card">
         <h2>Learned Company Email Patterns &amp; MX Health</h2>
         <table>
@@ -516,12 +553,32 @@
         .replaceAll("&", "&amp;")
         .replaceAll("<", "&lt;")
         .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;");
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
     }
 
     function statusBadge(status) {
       const cls = status === "verified" ? "verified" : status === "unavailable" ? "unavailable" : "extrapolated";
       return `<span class="badge ${cls}">${esc(status)}</span>`;
+    }
+
+    function tierBadge(tier, pct) {
+      const cls = tier === "safe" ? "verified" : tier === "bad" ? "unavailable" : "extrapolated";
+      const label = tier ? tier.toUpperCase() : "RISKY";
+      return `<span class="badge ${cls}">${esc(label)}${pct != null ? ` (${pct}%)` : ""}</span>`;
+    }
+
+    function renderReasons(reasons) {
+      if (!Array.isArray(reasons) || reasons.length === 0) return "";
+      return `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">${reasons
+        .map((r) => `<span class="badge business" style="font-weight:500;">${esc(r)}</span>`)
+        .join("")}</div>`;
+    }
+
+    function reacherBadge(reach) {
+      const val = String(reach || "unknown").toLowerCase();
+      const cls = val === "safe" ? "verified" : val === "invalid" ? "unavailable" : "extrapolated";
+      return `<span class="badge ${cls}">reacher: ${esc(val)}</span>`;
     }
 
     async function loadTeamSettings() {
@@ -540,23 +597,49 @@
     });
 
     const relayInput = document.getElementById("smtpRelayUrl");
+    const reacherInput = document.getElementById("reacherApiUrl");
     relayInput.value = localStorage.getItem("smtpRelayUrl") || "";
+    reacherInput.value = localStorage.getItem("reacherApiUrl") || "";
     relayInput.addEventListener("change", () => {
       localStorage.setItem("smtpRelayUrl", relayInput.value.trim());
     });
+    reacherInput.addEventListener("change", () => {
+      localStorage.setItem("reacherApiUrl", reacherInput.value.trim());
+      refreshPort25Status(false);
+    });
     function getSmtpRelayOption() {
       const val = relayInput.value.trim();
-      return val ? { smtpRelayUrl: val } : {};
+      const rVal = reacherInput.value.trim();
+      return {
+        ...(val ? { smtpRelayUrl: val } : {}),
+        ...(rVal ? { reacherUrl: rVal } : {}),
+      };
     }
 
-    async function refreshPort25Status() {
+    async function refreshPort25Status(force = false) {
       const badge = document.getElementById("port25Badge");
+      const rBadge = document.getElementById("reacherBadge");
       const hint = document.getElementById("port25Hint");
       badge.className = "badge extrapolated";
       badge.textContent = "Checking Port 25...";
+      const rUrl = reacherInput.value.trim();
       try {
-        const res = await fetch("/api/v1/network/smtp-status");
-        const s = await res.json();
+        const [smtpRes, reacherRes] = await Promise.all([
+          fetch(force ? "/api/v1/network/smtp-status?force=1" : "/api/v1/network/smtp-status"),
+          fetch(rUrl ? `/api/v1/network/reacher-status?reacherUrl=${encodeURIComponent(rUrl)}` : "/api/v1/network/reacher-status"),
+        ]);
+        const s = await smtpRes.json();
+        const r = await reacherRes.json();
+        if (r.reachable) {
+          rBadge.className = "badge verified";
+          rBadge.textContent = `Reacher Backend Connected${r.version ? ` (v${r.version})` : ""}`;
+        } else if (r.configured) {
+          rBadge.className = "badge extrapolated";
+          rBadge.textContent = "Remote Reacher Unreachable (Using Native)";
+        } else {
+          rBadge.className = "badge verified";
+          rBadge.textContent = "Reacher-Native Engine Active";
+        }
         if (s.port25Open) {
           badge.className = "badge verified";
           badge.textContent = "Port 25 Open (Live Catch-All Ready)";
@@ -568,13 +651,13 @@
         } else {
           badge.className = "badge extrapolated";
           badge.textContent = `Port 25 Blocked (${s.error || "ETIMEDOUT"})`;
-          hint.textContent = "ISP blocks outbound Port 25 — DNS/Pattern/OSINT work; add Remote Worker URL or run on a VPS for live Catch-All.";
+          hint.textContent = "ISP blocks outbound Port 25 — Reacher-Native (M365 HTTP 403, Yahoo API, Dual DoH, Gravatar, Website/GitHub OSINT) active; add Reacher Backend URL or SMTP Worker for live Catch-All.";
         }
       } catch {
         badge.textContent = "Port 25 Check Failed";
       }
     }
-    document.getElementById("checkPort25Btn").addEventListener("click", refreshPort25Status);
+    document.getElementById("checkPort25Btn").addEventListener("click", () => refreshPort25Status(true));
 
     async function runLinkedInDiscovery(payload) {
       const btn = document.getElementById("li-btn");
@@ -602,6 +685,7 @@
         profileText: document.getElementById("liProfileText").value,
         enableSmtp: document.getElementById("liEnableSmtp").checked,
         enableWebsiteOsint: document.getElementById("liEnableWebsiteOsint").checked,
+        enableGitHubOsint: document.getElementById("liEnableGitHubOsint").checked,
         prospectedForTeam: document.getElementById("liProspected").checked,
       });
     });
@@ -682,6 +766,30 @@
       }
     });
 
+    function renderReacherChips(r) {
+      if (!r) return "";
+      const chips = [
+        { k: "Mode", v: r.mode || "reacher_native", cls: "business" },
+        { k: "Deliverable", v: r.smtp?.is_deliverable ? "Yes" : "No", cls: r.smtp?.is_deliverable ? "verified" : "extrapolated" },
+        { k: "Catch-All", v: r.smtp?.is_catch_all ? "Yes" : "No", cls: r.smtp?.is_catch_all ? "extrapolated" : "business" },
+        { k: "Disabled", v: r.smtp?.is_disabled ? "YES" : "No", cls: r.smtp?.is_disabled ? "unavailable" : "business" },
+        { k: "Full Inbox", v: r.smtp?.has_full_inbox ? "YES" : "No", cls: r.smtp?.has_full_inbox ? "extrapolated" : "business" },
+        { k: "Disposable", v: r.misc?.is_disposable ? "YES" : "No", cls: r.misc?.is_disposable ? "unavailable" : "business" },
+        { k: "Role", v: r.misc?.is_role_account ? "Yes" : "No", cls: r.misc?.is_role_account ? "extrapolated" : "business" },
+      ];
+      if (r.http_checks?.microsoft365?.exists) {
+        chips.push({ k: "M365 OneDrive", v: "HTTP 403 Hit", cls: "verified" });
+      }
+      if (r.http_checks?.yahoo?.exists === true) {
+        chips.push({ k: "Yahoo API", v: "Exists", cls: "verified" });
+      } else if (r.http_checks?.yahoo?.exists === false) {
+        chips.push({ k: "Yahoo API", v: "Not Found", cls: "unavailable" });
+      }
+      return `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">${chips
+        .map((c) => `<span class="badge ${c.cls}">${esc(c.k)}: ${esc(c.v)}</span>`)
+        .join("")}</div>`;
+    }
+
     document.getElementById("verify-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const btn = document.getElementById("verify-btn");
@@ -697,26 +805,92 @@
         });
         const data = await res.json();
         const v = data.verification;
+        const r = v.reacher || {};
+        const suggestionNotice = r.syntax?.suggestion
+          ? `<div style="padding:9px 12px;margin-bottom:12px;border-radius:8px;background:rgba(59,130,246,0.12);border:1px solid rgba(59,130,246,0.35);font-size:12.5px;color:#60a5fa;">
+              <strong>Typo Detected (Reacher):</strong> Did you mean <code>${esc(r.syntax.suggestion)}</code>?
+              <button type="button" class="secondary" style="margin-left:8px;" data-verify-suggestion="${esc(r.syntax.suggestion)}">Verify Suggestion</button>
+            </div>`
+          : "";
         const unreachableNotice =
-          v.smtpReachable === false && v.email_status !== "unavailable"
+          v.smtpReachable === false && v.email_status === "extrapolated"
             ? `<div style="padding:9px 12px;margin-bottom:12px;border-radius:8px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);font-size:12.5px;color:#fbbf24;">
-                <strong>Why Catch-All shows <code>unreachable</code>:</strong> Outbound TCP <strong>Port 25</strong> (<code>${esc(v.dns?.mxRecords?.[0]?.exchange || "MX")}:25</code>) timed out (<code>${esc(v.smtpProbe?.message || "ETIMEDOUT")}</code>) kyunki aapka local ISP/network Port 25 block karta hai. Catch-All aur live mailbox check sirf Port 25 SMTP <code>RCPT TO</code> se hota hai — DNS akela catch-all nahi bata sakta. Live Catch-All chalane ke liye app ko Port-25-open VPS par run karein ya upar <strong>Remote SMTP Worker URL</strong> set karein.
+                <strong>Why Catch-All shows <code>unreachable</code>:</strong> Outbound TCP <strong>Port 25</strong> (<code>${esc(v.dns?.mxRecords?.[0]?.exchange || "MX")}:25</code>) timed out (<code>${esc(v.smtpProbe?.message || "ETIMEDOUT")}</code>) kyunki local ISP Port 25 block karta hai. Live SMTP Catch-All ke liye <strong>Reacher Backend URL</strong> ya Remote SMTP Worker URL add karein.
               </div>`
             : "";
         document.getElementById("finder-results").innerHTML = `
           <div class="card">
-            <h2>Single Email Verification Result</h2>
+            <h2>Single Email Verification Result (Reacher + Consensus)</h2>
             <div class="kpi-grid">
-              <div class="kpi"><div class="k">Email</div><div class="v">${esc(v.email)}</div></div>
-              <div class="kpi"><div class="k">Status</div><div class="v">${statusBadge(v.email_status)}</div></div>
-              <div class="kpi"><div class="k">Type</div><div class="v"><span class="badge ${v.free_domain ? "personal" : "business"}">${v.free_domain ? "Personal (free_domain)" : "Business"}</span></div></div>
-              <div class="kpi"><div class="k">MX / Catch-All</div><div class="v">${esc(v.dns?.mxProvider || "none")} / ${esc(v.email_domain_catchall_verdict)}${v.viaRelay ? " (via relay)" : ""}</div></div>
+              <div class="kpi"><div class="k">Email${r.syntax?.normalized_email && r.syntax.normalized_email !== v.email ? ` (Normalized: ${esc(r.syntax.normalized_email)})` : ""}</div><div class="v">${esc(v.email)}</div></div>
+              <div class="kpi"><div class="k">Reacher / Status</div><div class="v">${reacherBadge(r.is_reachable)} ${v.tier ? `${tierBadge(v.tier, v.confidence_pct)} ` : ""}${statusBadge(v.email_status)}</div></div>
+              <div class="kpi"><div class="k">HTTP Signals / DoH</div><div class="v">${r.http_checks?.microsoft365?.exists ? "M365 403 Hit" : v.gravatarHit === true ? "Gravatar Hit" : v.gravatarHit === false ? "No Gravatar" : "Unknown"} · ${v.dns?.mxAgreement ? "Dual DoH Agree" : `${v.dns?.mxResolversOk ?? 0} DoH OK`}</div></div>
+              <div class="kpi"><div class="k">MX / Catch-All</div><div class="v">${esc(v.dns?.mxProvider || "none")} / ${esc(v.email_domain_catchall_verdict)}${v.viaRelay ? " (via remote)" : ""}</div></div>
             </div>
+            ${renderReacherChips(r)}
+            ${renderReasons(v.reasons)}
+            ${suggestionNotice}
             ${unreachableNotice}
+            <pre>${esc(JSON.stringify(data, null, 2))}</pre>
+          </div>`;
+        document.querySelector("[data-verify-suggestion]")?.addEventListener("click", (ev) => {
+          document.getElementById("verifyEmailInput").value = ev.currentTarget.dataset.verifySuggestion;
+          document.getElementById("verify-form").requestSubmit();
+        });
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById("bulk-verify-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("bulk-verify-btn");
+      btn.disabled = true;
+      btn.textContent = "Verifying Batch...";
+      try {
+        const res = await fetch("/api/v1/verify/bulk", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            emailsText: document.getElementById("bulkEmailsInput").value,
+            ...getSmtpRelayOption(),
+          }),
+        });
+        const data = await res.json();
+        if (data.error) {
+          document.getElementById("finder-results").innerHTML = `<div class="card"><h2>Bulk Verify Error</h2><p>${esc(data.error)}</p></div>`;
+          return;
+        }
+        const s = data.summary || {};
+        const rowsHtml = (data.results || []).map((v) => `
+          <tr>
+            <td><strong>${esc(v.email)}</strong>${v.reacher?.syntax?.suggestion ? `<br><span style="font-size:11px;color:#60a5fa;">Did you mean ${esc(v.reacher.syntax.suggestion)}?</span>` : ""}</td>
+            <td>${reacherBadge(v.reacher?.is_reachable)}</td>
+            <td>${tierBadge(v.tier, v.confidence_pct)} ${statusBadge(v.email_status)}</td>
+            <td>${esc(v.dns?.mxProvider || "none")} / ${esc(v.email_domain_catchall_verdict || "-")}</td>
+            <td style="font-size:11px;color:var(--muted);">${esc((v.reasons || []).slice(0, 2).join("; ") || v.reason || "-")}</td>
+          </tr>`).join("");
+        document.getElementById("finder-results").innerHTML = `
+          <div class="card">
+            <h2>Bulk Email Verification Result (Reacher Engine)</h2>
+            <div class="kpi-grid">
+              <div class="kpi"><div class="k">Total Probed</div><div class="v">${s.total ?? 0}</div></div>
+              <div class="kpi"><div class="k">Safe</div><div class="v"><span class="badge verified">${s.safe ?? 0}</span></div></div>
+              <div class="kpi"><div class="k">Risky</div><div class="v"><span class="badge extrapolated">${s.risky ?? 0}</span></div></div>
+              <div class="kpi"><div class="k">Invalid / Unknown</div><div class="v"><span class="badge unavailable">${s.invalid ?? 0}</span> / ${s.unknown ?? 0}</div></div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Email</th><th>Reacher</th><th>Consensus</th><th>MX / Catch-All</th><th>Top Signals</th></tr></thead>
+                <tbody>${rowsHtml}</tbody>
+              </table>
+            </div>
+            <h3 style="margin-top:16px;">Bulk Verification JSON</h3>
             <pre>${esc(JSON.stringify(data, null, 2))}</pre>
           </div>`;
       } finally {
         btn.disabled = false;
+        btn.textContent = "Bulk Verify via Reacher Engine";
       }
     });
 
@@ -753,6 +927,12 @@
 
       const c = data.contact;
       const t = data.trace;
+      const a = data.assessment || t.assessment || null;
+      const r = data.reacher || t.reacher || null;
+      const patternBadge = t.inferredPattern?.pattern
+        ? `<code>${esc(t.inferredPattern.pattern)}</code> ${t.inferredPattern.observed ? '<span class="badge verified">Observed</span>' : t.inferredPattern.imported ? '<span class="badge business">Imported</span>' : ""}`
+        : "None yet";
+
       const emailsHtml = (c.contact_emails || []).map((em) => `
         <tr>
           <td><strong>${esc(em.email)}</strong><br><span style="font-size:11px;color:var(--muted);">md5: ${esc(em.email_md5.slice(0, 12))}...</span></td>
@@ -766,7 +946,8 @@
           <td>${esc(cand.email)}</td>
           <td>${esc(cand.pattern)}</td>
           <td>${esc(cand.smtpOutcome)} ${cand.smtpCode ? `(${cand.smtpCode})` : ""}</td>
-          <td>${Math.round(cand.confidence * 100)}%</td>
+          <td>${cand.microsoft365Verified ? '<span class="badge verified">M365 403</span>' : cand.gravatarHit ? '<span class="badge verified">Gravatar</span>' : '<span style="color:var(--muted);">-</span>'}</td>
+          <td>${cand.tier ? tierBadge(cand.tier, cand.confidence_pct) : `${Math.round(cand.confidence * 100)}%`}</td>
         </tr>`).join("");
 
       document.getElementById("finder-results").innerHTML = `
@@ -775,17 +956,19 @@
           ${linkedinBanner}
           <div class="kpi-grid">
             <div class="kpi"><div class="k">Primary Email</div><div class="v">${esc(c.email || "None")}</div></div>
-            <div class="kpi"><div class="k">Status</div><div class="v">${statusBadge(c.email_status)}</div></div>
-            <div class="kpi"><div class="k">MX Provider</div><div class="v">${esc(t.mxProvider)} (SPF:${t.hasSpf ? "Y" : "N"} DMARC:${t.hasDmarc ? "Y" : "N"})</div></div>
-            <div class="kpi"><div class="k">Catch-All / SMTP</div><div class="v">${esc(t.smtpProbe.catchAllVerdict)} / ${t.smtpProbe.smtpReachable ? "Reachable" : "Blocked/Skipped"}</div></div>
-            <div class="kpi"><div class="k">Inferred Pattern</div><div class="v">${esc(t.inferredPattern?.pattern || "None yet")}</div></div>
+            <div class="kpi"><div class="k">Verdict &amp; Reacher</div><div class="v">${r ? `${reacherBadge(r.is_reachable)} ` : ""}${a ? `${tierBadge(a.tier, a.confidence_pct)} ` : ""}${statusBadge(c.email_status)}</div></div>
+            <div class="kpi"><div class="k">MX / DoH / DMARC</div><div class="v">${esc(t.mxProvider)} · ${t.mxAgreement ? "Dual DoH Agree" : `${t.dohResolversOk ?? 0} DoH OK`} (SPF:${t.hasSpf ? "Y" : "N"} DMARC:${t.hasDmarc ? (t.dmarcPolicy || "Y") : "N"})</div></div>
+            <div class="kpi"><div class="k">Catch-All / HTTP Hit</div><div class="v">${esc(t.smtpProbe.catchAllVerdict)} / ${t.microsoft365Probe?.matchedEmail ? "M365 403 Hit" : t.gravatarProbe?.matchedEmail ? "Gravatar Hit" : "No Hit"}</div></div>
+            <div class="kpi"><div class="k">Inferred Pattern</div><div class="v">${patternBadge}</div></div>
           </div>
-          ${!t.smtpProbe.smtpReachable && t.smtpProbe.error && t.smtpProbe.error !== "smtp_skipped" ? `<div style="padding:8px 11px;margin-bottom:12px;border-radius:8px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);font-size:12px;color:#fbbf24;"><strong>SMTP Port 25 Notice:</strong> Live TCP Port 25 connection timed out/blocked (<code>${esc(t.smtpProbe.error)}</code>) on this local network. DNS MX, SPF/DMARC, OSINT, aur Pattern Guessing cleanly run hue hain; live <code>250 OK</code> verification ke liye Port-25-open VPS par run karein.</div>` : ""}
-          ${t.osintWebsite ? `<div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Website OSINT crawled ${t.osintWebsite.crawledUrls.length} pages (${t.osintWebsite.companyEmailsCount} company emails, ${t.osintWebsite.roleEmailsCount} role emails).</div>` : ""}
+          ${renderReasons(a?.reasons)}
+          ${!t.smtpProbe.smtpReachable && t.smtpProbe.error && t.smtpProbe.error !== "smtp_skipped" && c.email_status === "extrapolated" ? `<div style="padding:8px 11px;margin-bottom:12px;border-radius:8px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);font-size:12px;color:#fbbf24;"><strong>SMTP Port 25 Notice:</strong> Outbound TCP Port 25 blocked (<code>${esc(t.smtpProbe.error)}</code>). Reacher M365/Dual DoH, Gravatar, Website/security.txt Sibling Patterns, aur GitHub OSINT signals se score compute hua hai.</div>` : ""}
+          ${t.osintWebsite ? `<div style="font-size:12px;color:var(--muted);margin-bottom:6px;">Website OSINT crawled ${t.osintWebsite.crawledUrls.length} pages (${t.osintWebsite.companyEmailsCount} company emails, ${t.osintWebsite.siblingSamplesCount ?? 0} structured sibling samples, ${t.osintWebsite.roleEmailsCount} role emails).</div>` : ""}
+          ${t.osintGitHub ? `<div style="font-size:12px;color:var(--muted);margin-bottom:10px;">GitHub OSINT (${t.osintGitHub.searchedByName ? "keyless name search" : "username"}): <code>${esc(t.osintGitHub.username || "not found")}</code> · work: ${t.osintGitHub.workFound}, personal: ${t.osintGitHub.personalFound}${t.osintGitHub.error ? ` (${esc(t.osintGitHub.error)})` : ""}</div>` : ""}
           ${c.contact_emails ? `<h3>Resolved Emails (<code>contact_emails[]</code>)</h3>
-            <table><thead><tr><th>Email</th><th>Class</th><th>Status</th><th>Source / Note</th></tr></thead><tbody>${emailsHtml}</tbody></table>` : `<p style="color:var(--amber);">Saved as Net New (masked): <code>${esc(c.email)}</code> — reveal in the People tab.</p>`}
-          <h3 style="margin-top:16px;">Candidate Permutations Probed</h3>
-          <table><thead><tr><th>Candidate</th><th>Pattern</th><th>SMTP Outcome</th><th>Confidence</th></tr></thead><tbody>${candHtml}</tbody></table>
+            <div class="table-wrap"><table><thead><tr><th>Email</th><th>Class</th><th>Status</th><th>Source / Note</th></tr></thead><tbody>${emailsHtml}</tbody></table></div>` : `<p style="color:var(--amber);">Saved as Net New (masked): <code>${esc(c.email)}</code> — reveal in the People tab.</p>`}
+          <h3 style="margin-top:16px;">Candidate Permutations Evaluated</h3>
+          <div class="table-wrap"><table><thead><tr><th>Candidate</th><th>Pattern</th><th>SMTP Outcome</th><th>HTTP Signal</th><th>Consensus Score</th></tr></thead><tbody>${candHtml}</tbody></table></div>
           <h3 style="margin-top:16px;">Apollo-Aligned Response JSON</h3>
           <pre>${esc(JSON.stringify(data, null, 2))}</pre>
         </div>`;
@@ -876,6 +1059,41 @@
         </tr>`).join("");
     }
 
+    document.getElementById("importCsvFile").addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      document.getElementById("importCsvInput").value = await file.text();
+    });
+
+    document.getElementById("import-patterns-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("importCsvBtn");
+      const statusEl = document.getElementById("importCsvStatus");
+      const csv = document.getElementById("importCsvInput").value.trim();
+      if (!csv) {
+        statusEl.textContent = "Paste CSV lines or choose a .csv file first.";
+        return;
+      }
+      btn.disabled = true;
+      statusEl.textContent = "Importing...";
+      try {
+        const res = await fetch("/api/v1/patterns/import", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ csv }),
+        });
+        const summary = await res.json();
+        if (summary.error) {
+          statusEl.textContent = `Error: ${summary.error}`;
+          return;
+        }
+        statusEl.textContent = `Imported ${summary.importedFormats} formats & ${summary.importedContacts} contacts (skipped: ${summary.skippedCount}).`;
+        loadJobsAndOrgs();
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
     loadTeamSettings();
     refreshPort25Status();
 
@@ -893,15 +1111,28 @@
         document.getElementById("liProfileText").value = [qName, qTitle].filter(Boolean).join("\n");
       }
       if (qp.get("autoStart") === "1") {
-        runLinkedInDiscovery({
-          linkedinUrl: qpLinkedin,
-          fullName: qName,
-          title: qTitle,
-          companyName: qp.get("companyName") || "",
-          domain: qp.get("domain") || "",
-          enableSmtp: true,
-          prospectedForTeam: true,
-        });
+        // Any website can open this URL, so never start network probes (SMTP/crawl/GitHub) without a click.
+        const target = [qName || qpLinkedin, compOrDom].filter(Boolean).join(" @ ");
+        const confirmed = window.confirm(
+          `Email discovery shuru karein?\n\n${target}\n\nYeh link SMTP / website / GitHub checks aapki machine se chalayega. ` +
+            "OK sirf tab dabayein jab yeh link aapne khud LinkedIn bookmarklet ya extension se khola ho.",
+        );
+        const cleanParams = new URLSearchParams(qp);
+        cleanParams.delete("autoStart");
+        history.replaceState(null, "", `${window.location.pathname}?${cleanParams.toString()}`);
+        if (confirmed) {
+          runLinkedInDiscovery({
+            linkedinUrl: qpLinkedin,
+            fullName: qName,
+            title: qTitle,
+            companyName: qp.get("companyName") || "",
+            domain: qp.get("domain") || "",
+            enableSmtp: true,
+            enableWebsiteOsint: true,
+            enableGitHubOsint: true,
+            prospectedForTeam: true,
+          });
+        }
       }
     }
   </script>

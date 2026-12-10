@@ -28,6 +28,25 @@ Zero third-party API keys required. Built using Node.js native modules (`node:sq
 node --version   # Requires Node.js >= 22.12.0 (uses built-in node:sqlite)
 npm test
 npm start        # Opens http://127.0.0.1:4310
+npm run merge-duplicates             # dry run: duplicate people rows left by older versions
+npm run merge-duplicates -- --apply  # back up data/engine.db, then merge them
 ```
 
 > **Note on Port 25:** Many residential ISPs and cloud VMs block outbound TCP port 25 by default. When Port 25 is blocked, DNS MX + SPF/DMARC + pattern inference + OSINT still execute normally, and emails are honestly marked `extrapolated` with `smtp_unreachable` metadata rather than falsely marked `verified`. Run on a VPS with outbound Port 25 and valid rDNS (`PTR`) for live SMTP verification.
+
+## Configuration (environment variables)
+
+| Variable | Purpose |
+| --- | --- |
+| `SMTP_HELO_DOMAIN`, `SMTP_MAIL_FROM` | HELO name and envelope sender used for RCPT probing. Use a domain you control (matching PTR/SPF); the `verify.local` default is rejected by many MTAs. |
+| `SMTP_RELAY_URL`, `SMTP_RELAY_TOKEN` | Remote SMTP worker. On the worker itself `SMTP_RELAY_TOKEN` is **required**: `/api/v1/worker/smtp-probe` stays disabled (503) without it. |
+| `REACHER_API_URL`, `REACHER_SECRET` | Optional self-hosted Reacher backend. |
+| `GITHUB_TOKEN` | Optional; raises GitHub API limits from 60/hour (search 10/minute) to 5,000/hour. |
+| `ALLOWED_HOSTS`, `ALLOWED_ORIGINS` | Comma-separated extra `Host` headers (e.g. behind a reverse proxy) and browser origins (e.g. a pinned `chrome-extension://<id>`) allowed to call the API. |
+
+## Security model
+
+- The API only answers its own loopback origin (and the Chrome extension); cross-site requests, non-JSON request bodies and DNS-rebinding `Host` headers are rejected, so a web page you visit cannot drive the engine.
+- Server-side secrets (`REACHER_SECRET`, `SMTP_RELAY_TOKEN`) are only sent to the URLs configured in the environment, never to a URL supplied in a request.
+- Outbound fetches for crawling/OSINT refuse private, loopback and link-local addresses (including cloud metadata IPs) and cap decompressed response size.
+- Only syntactically valid addresses at the probed domain ever reach an SMTP `RCPT TO`; line breaks in SMTP arguments are rejected.

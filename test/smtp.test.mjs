@@ -199,10 +199,16 @@ test("POST /api/v1/verify/email delegates SMTP and Catch-All probe via remote sm
     resolveTxt: async () => [["v=spf1 ~all"]],
   };
 
-  // Remote worker app with access to the mock SMTP port.
+  // Remote worker app with access to the mock SMTP port (the worker endpoint always requires a token).
   const workerApp = createApp({
     dbPath: ":memory:",
-    runtimeOptions: { resolver: mockDns, smtpPort: mx.port, mxHostOverride: "127.0.0.1", timeoutMs: 2000 },
+    runtimeOptions: {
+      resolver: mockDns,
+      smtpPort: mx.port,
+      mxHostOverride: "127.0.0.1",
+      timeoutMs: 2000,
+      workerToken: "test-worker-token",
+    },
   });
   // Local app whose direct port is unreachable unless using smtpRelayUrl.
   const localApp = createApp({
@@ -219,7 +225,7 @@ test("POST /api/v1/verify/email delegates SMTP and Catch-All probe via remote sm
     const res = await fetch(`${localUrl}/api/v1/verify/email`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: "ishaan@boardy.test", smtpRelayUrl: workerUrl }),
+      body: JSON.stringify({ email: "ishaan@boardy.test", smtpRelayUrl: workerUrl, smtpRelayToken: "test-worker-token" }),
     });
     assert.equal(res.status, 200);
     const data = await res.json();

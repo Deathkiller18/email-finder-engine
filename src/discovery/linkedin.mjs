@@ -1,4 +1,5 @@
 import { normalizePersonName } from "../domain/emailClassify.mjs";
+import { cancelResponseBody, safeFetch } from "../net/safeFetch.mjs";
 
 const LINKEDIN_HOSTS = new Set(["linkedin.com", "www.linkedin.com"]);
 const SLUG_ID_SEGMENT_RE = /^(?:[0-9a-f]{6,}|[0-9]{4,}|[a-z0-9]{8,12})$/i;
@@ -6,7 +7,7 @@ const NAME_WITH_TRAILING_DIGITS_RE = /^([a-z]{3,})\d{1,5}$/i;
 
 /**
  * Check if a slug segment looks like LinkedIn's trailing disambiguation ID (contains digits & hex/alnum).
- * Words followed by a short birth-year/number suffix (e.g. `patel810`) are treated as names, not random IDs.
+ * Words followed by a short birth-year/number suffix (e.g. `mehra512`) are treated as names, not random IDs.
  * @param {string} segment
  */
 function isTrailingHashToken(segment) {
@@ -35,7 +36,7 @@ export function nameFromLinkedInSlug(slug) {
   if (parts.length >= 3 && /^[a-z]{2}$/i.test(parts[parts.length - 1])) {
     parts.pop();
   }
-  // Strip trailing numeric suffixes attached to readable name tokens (e.g. patel810 -> patel, ishaangupta1201 -> ishaangupta).
+  // Strip trailing numeric suffixes attached to readable name tokens (e.g. mehra512 -> mehra, nikhilrao2207 -> nikhilrao).
   for (let i = 0; i < parts.length; i += 1) {
     const stripped = /^([a-z]{2,})\d+$/i.exec(parts[i]);
     if (stripped) {
@@ -355,7 +356,7 @@ export async function extractLinkedInProfile(
     );
   }
 
-  const fetchFn = options.fetchFn ?? fetch;
+  const fetchFn = options.fetchFn ?? safeFetch;
   const timeoutMs = options.timeoutMs ?? 4500;
   let fetchStatus = "skipped";
   let blockedReason = null;
@@ -372,8 +373,9 @@ export async function extractLinkedInProfile(
     (Boolean(derivedCompanyInput) || Boolean(snippetData.companyName));
 
   if (options.enableLinkedInFetch !== false && !alreadyHasProfileHints) {
+    let response = null;
     try {
-      const response = await fetchFn(parsedUrl.canonicalUrl, {
+      response = await fetchFn(parsedUrl.canonicalUrl, {
         method: "GET",
         redirect: "follow",
         headers: {
@@ -385,9 +387,11 @@ export async function extractLinkedInProfile(
       });
 
       if (response.status === 999 || response.status === 401 || response.status === 403 || response.status === 429) {
+        await cancelResponseBody(response);
         fetchStatus = "authwall_or_blocked";
         blockedReason = `linkedin_http_${response.status}`;
       } else if (!response.ok) {
+        await cancelResponseBody(response);
         fetchStatus = "fetch_failed";
         blockedReason = `linkedin_http_${response.status}`;
       } else {
@@ -402,6 +406,7 @@ export async function extractLinkedInProfile(
         }
       }
     } catch (err) {
+      await cancelResponseBody(response);
       fetchStatus = "fetch_failed";
       blockedReason = err?.name === "TimeoutError" ? "linkedin_timeout" : err?.message || "linkedin_fetch_error";
     }

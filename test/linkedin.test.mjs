@@ -41,7 +41,7 @@ async function startMockSmtp() {
           if (
             email === "jane.doe@acme.com" ||
             email === "jsingh@qcells.com" ||
-            email === "bpatel@qcells.com" ||
+            email === "rmehra@qcells.com" ||
             email === "as@qualcomm.com"
           ) {
             socket.write("250 2.1.5 OK\r\n");
@@ -73,12 +73,12 @@ test("parseLinkedInProfileUrl extracts canonical URL and name from readable slug
   assert.equal(legacy.canonicalUrl, "https://www.linkedin.com/pub/jane-doe");
   assert.equal(legacy.fullName, "Jane Doe");
 
-  const numLast = parseLinkedInProfileUrl("https://www.linkedin.com/in/brijesh-patel810/");
-  assert.equal(numLast.firstName, "Brijesh");
-  assert.equal(numLast.lastName, "Patel");
+  const numLast = parseLinkedInProfileUrl("https://www.linkedin.com/in/rohan-mehra512/");
+  assert.equal(numLast.firstName, "Rohan");
+  assert.equal(numLast.lastName, "Mehra");
 
-  const singleWithDigits = parseLinkedInProfileUrl("https://www.linkedin.com/in/ishaangupta1201/");
-  assert.equal(singleWithDigits.firstName, "Ishaangupta");
+  const singleWithDigits = parseLinkedInProfileUrl("https://www.linkedin.com/in/nikhilrao2207/");
+  assert.equal(singleWithDigits.firstName, "Nikhilrao");
   assert.equal(singleWithDigits.lastName, "");
 
   assert.equal(parseLinkedInProfileUrl("https://example.com/in/jane-doe"), null);
@@ -115,13 +115,13 @@ test("parseLinkedInProfileHtml parses JSON-LD, titles, and authwalls", () => {
 
   // Single-line headline-only paste must NOT become the person's fullName.
   const headlineOnly = parseLinkedInSnippetText(
-    "Design verification Intern at SiFive  | MTECH in VLSI Design | ITNU | Gate Qualified EC’25",
+    "Design verification Intern at SiFive  | MTECH in VLSI Design | Example University",
   );
   assert.equal(headlineOnly.fullName, "");
   assert.equal(headlineOnly.title, "Design verification Intern");
   assert.equal(headlineOnly.companyName, "SiFive");
 
-  const atNoSpace = parseLinkedInSnippetText("SWE @Qualcomm | Mnnit '24 | Specialist @codeforces");
+  const atNoSpace = parseLinkedInSnippetText("SWE @Qualcomm | Example Institute '24 | Specialist @codeforces");
   assert.equal(atNoSpace.fullName, "");
   assert.equal(atNoSpace.title, "SWE");
   assert.equal(atNoSpace.companyName, "Qualcomm");
@@ -269,17 +269,17 @@ test("POST /api/v1/discover/from-linkedin runs end-to-end from public HTML and a
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        linkedinUrl: "https://www.linkedin.com/in/brijesh-patel810/",
+        linkedinUrl: "https://www.linkedin.com/in/rohan-mehra512/",
         companyOrDomain: "https://www.qcells.com/",
         profileText: "Design verification Intern at SiFive  | MTECH in VLSI Design",
       }),
     });
     assert.equal(resD.status, 200);
     const dataD = await resD.json();
-    assert.equal(dataD.contact.first_name, "Brijesh");
-    assert.equal(dataD.contact.last_name, "Patel");
+    assert.equal(dataD.contact.first_name, "Rohan");
+    assert.equal(dataD.contact.last_name, "Mehra");
     assert.equal(dataD.contact.title, "Design verification Intern");
-    assert.equal(dataD.contact.email, "bpatel@qcells.com");
+    assert.equal(dataD.contact.email, "rmehra@qcells.com");
     assert.equal(dataD.contact.email_status, "verified");
 
     // Case E: Non-LinkedIn URL returns HTTP 400 (never HTTP 500).
@@ -296,9 +296,9 @@ test("POST /api/v1/discover/from-linkedin runs end-to-end from public HTML and a
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        linkedinUrl: "https://www.linkedin.com/in/aniketshah999/",
-        fullName: "Aniket Shah",
-        title: "SWE @Qualcomm | Mnnit '24",
+        linkedinUrl: "https://www.linkedin.com/in/arjunsen999/",
+        fullName: "Arjun Sen",
+        title: "SWE @Qualcomm | Example Institute '24",
         domain: "qualcomm.com",
       }),
     });
