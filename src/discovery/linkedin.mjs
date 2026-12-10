@@ -7,7 +7,7 @@ const NAME_WITH_TRAILING_DIGITS_RE = /^([a-z]{3,})\d{1,5}$/i;
 
 /**
  * Check if a slug segment looks like LinkedIn's trailing disambiguation ID (contains digits & hex/alnum).
- * Words followed by a short birth-year/number suffix (e.g. `patel810`) are treated as names, not random IDs.
+ * Words followed by a short birth-year/number suffix (e.g. `mehra512`) are treated as names, not random IDs.
  * @param {string} segment
  */
 function isTrailingHashToken(segment) {
@@ -36,7 +36,7 @@ export function nameFromLinkedInSlug(slug) {
   if (parts.length >= 3 && /^[a-z]{2}$/i.test(parts[parts.length - 1])) {
     parts.pop();
   }
-  // Strip trailing numeric suffixes attached to readable name tokens (e.g. patel810 -> patel, ishaangupta1201 -> ishaangupta).
+  // Strip trailing numeric suffixes attached to readable name tokens (e.g. mehra512 -> mehra, nikhilrao2207 -> nikhilrao).
   for (let i = 0; i < parts.length; i += 1) {
     const stripped = /^([a-z]{2,})\d+$/i.exec(parts[i]);
     if (stripped) {
